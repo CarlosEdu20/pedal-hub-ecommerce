@@ -10,7 +10,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
-        comoFiz: resolve(__dirname, 'como-fiz.html'),
       },
     },
   },

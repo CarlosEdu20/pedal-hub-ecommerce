@@ -1,6 +1,14 @@
 import * as cdk from 'aws-cdk-lib/core';
 import { Construct } from 'constructs';
 import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
+import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
+import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
+import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
+import {NodejsFunction} from 'aws-cdk-lib/aws-lambda-nodejs';
+import * as path from 'path';
+import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 
 export class BackendStack extends cdk.Stack {
   public readonly httpApi: apigwv2.HttpApi;
@@ -8,12 +16,13 @@ export class BackendStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
 
+
+    // 1. API Gateway (HTTP API) 
     this.httpApi = new apigwv2.HttpApi(this, 'PedalHubHttpApi', {
       apiName: 'pedalhub-http-api',
       description: 'HTTP API Serverless do e-commerce PedalHub',
       corsPreflight: {
         allowOrigins: [
-          'https://pedal-hub-ecommerce.vercel.app',
           'http://localhost:5173',
           'http://localhost:4173',
         ],
@@ -26,9 +35,114 @@ export class BackendStack extends cdk.Stack {
         maxAge: cdk.Duration.days(1),
       },
     });
-    new cdk.CfnOutput(this, 'ApibaseUrl', {
+
+    // 2. Bucket S3 Privado para o front-end
+    const frontendBucket = new s3.Bucket(this, 'FrontendBucket', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      autoDeleteObjects: true,
+    });
+
+    const apiDomain = cdk.Fn.select(
+      2,
+      cdk.Fn.split('/', this.httpApi.apiEndpoint)
+    );
+
+    const apiOrigin = new origins.HttpOrigin(apiDomain, {
+      protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
+    });
+
+    // 3. CloudFront com OAC para o S3 e proxy sem cache para /api/*
+    const distribution = new cloudfront.Distribution(
+      this,
+      'PedalHubDistribution',
+      {
+        comment: 'CDN PedalHub (S3 OAC + Proxy HTTP API)',
+        defaultRootObject: 'index.html',
+        priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
+        defaultBehavior: {
+          origin: origins.S3BucketOrigin.withOriginAccessControl(frontendBucket),
+          viewerProtocolPolicy:
+            cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+          compress: true,
+        },
+        additionalBehaviors: {
+          '/api/*': {
+            origin: apiOrigin,
+            allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+            viewerProtocolPolicy:
+              cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+            cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+            originRequestPolicy:
+              cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+          },
+        },
+      }
+    );
+
+    // 4. DynamoDB para produtos
+    const productsTable = new dynamodb.Table(this, 'ProductsTable', {
+      tableName: 'PedalHub-Products',
+      partitionKey: {
+        name: 'id',
+        type: dynamodb.AttributeType.NUMBER,
+      },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    // 5. Lambda para buscar produtos
+    const getProductsFn = new NodejsFunction(this, 'GetProductsFn', {
+      functionName: 'pedalhub-get-products',
+      entry: path.join(__dirname, '../lambda/get-products.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_22_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: cdk.Duration.seconds(10),
+      environment: {
+        PRODUCTS_TABLE_NAME: productsTable.tableName,
+      },
+    });
+    this.httpApi.addRoutes({
+  path: '/api/products',
+  methods: [apigwv2.HttpMethod.GET],
+  integration: new HttpLambdaIntegration(
+    'GetProductsIntegration',
+    getProductsFn
+  ),
+});
+
+    // menor privilégio: apenas leitura na tabela de produtos
+    productsTable.grantReadData(getProductsFn);
+
+    // Outputs
+   new cdk.CfnOutput(this, 'ApibaseUrl', {
       value: this.httpApi.apiEndpoint,
       description: 'URL base da API HTTP do e-commerce PedalHub',
+    });
+
+    new cdk.CfnOutput(this, 'ProductsTableName', {
+      value: productsTable.tableName,
+      description: 'Nome da tabela DynamoDB de produtos',
+    });
+
+    new cdk.CfnOutput(this, 'FrontendBucketName', {
+      value: frontendBucket.bucketName,
+      description: 'Nome do bucket S3 privado do front-end',
+    });
+
+    new cdk.CfnOutput(this, 'CloudFrontUrl', {
+      value: `https://${distribution.distributionDomainName}`,
+      description: 'URL principal do PedalHub via CloudFront',
+    });
+
+    new cdk.CfnOutput(this, 'DistributionId', {
+      value: distribution.distributionId,
+      description: 'ID da distribuição CloudFront (para invalidação de cache)',
     });
   }
 }

@@ -1,3 +1,7 @@
+import * as sns from 'aws-cdk-lib/aws-sns';
+import * as snsSubscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
+import * as cwActions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as cdk from 'aws-cdk-lib/core';
 import { Construct } from 'constructs';
 import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
@@ -200,6 +204,38 @@ export class BackendStack extends cdk.Stack {
       })
     );
 
+    // SNS — Tópico de alertas operacionais
+    const alertsTopic = new sns.Topic(this, 'AlertsTopic', {
+      topicName: 'pedalhub-alerts-topic',
+      displayName: 'PedalHub Alerts',
+    });
+
+    // Subscrição de e-mail via variável de ambiente 
+    const alertEmail = process.env.ALERT_EMAIL;
+    if (alertEmail) {
+      alertsTopic.addSubscription(
+        new snsSubscriptions.EmailSubscription(alertEmail)
+      );
+    }
+
+    // CloudWatch Alarm — Dispara quando existir pelo menos 1 mensagem visível na DLQ
+    const dlqAlarm = new cloudwatch.Alarm(this, 'OrderDlqAlarm', {
+      alarmName: 'pedalhub-order-dlq-not-empty',
+      alarmDescription:
+        'Alerta disparado quando um ou mais pedidos falham após max retries e entram na OrderDLQ.',
+      metric: orderDlq.metricApproximateNumberOfMessagesVisible({
+        period: cdk.Duration.minutes(1),
+        statistic: 'Maximum',
+      }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      comparisonOperator:
+        cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+
+    dlqAlarm.addAlarmAction(new cwActions.SnsAction(alertsTopic));
+
     // Outputs
    new cdk.CfnOutput(this, 'ApibaseUrl', {
       value: this.httpApi.apiEndpoint,
@@ -239,6 +275,11 @@ export class BackendStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'OrdersTableName', {
       value: ordersTable.tableName,
       description: 'Nome da tabela DynamoDB de pedidos',
+    });
+
+    new cdk.CfnOutput(this, 'AlertsTopicArn', {
+      value: alertsTopic.topicArn,
+      description: 'ARN do tópico SNS para alertas da DLQ',
     });
   }
 }

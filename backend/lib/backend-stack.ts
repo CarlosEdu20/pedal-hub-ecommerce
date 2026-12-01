@@ -1,3 +1,7 @@
+import * as sns from 'aws-cdk-lib/aws-sns';
+import * as snsSubscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
+import * as cwActions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as cdk from 'aws-cdk-lib/core';
 import { Construct } from 'constructs';
 import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
@@ -8,6 +12,8 @@ import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import {NodejsFunction} from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as path from 'path';
+import * as sqs from 'aws-cdk-lib/aws-sqs';
+import * as lambdaEventSources from 'aws-cdk-lib/aws-lambda-event-sources';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 
 export class BackendStack extends cdk.Stack {
@@ -119,6 +125,117 @@ export class BackendStack extends cdk.Stack {
     // menor privilégio: apenas leitura na tabela de produtos
     productsTable.grantReadData(getProductsFn);
 
+    // SQS — Dead Letter Queue (DLQ) para pedidos com falha após 3 tentativas
+    const orderDlq = new sqs.Queue(this, 'OrderDLQ', {
+      queueName: 'pedalhub-order-dlq',
+      retentionPeriod: cdk.Duration.days(14),
+    });
+
+    // SQS — Fila principal de pedidos (visibilityTimeout >= 6x timeout da ProcessOrder)
+    const orderQueue = new sqs.Queue(this, 'OrderQueue', {
+      queueName: 'pedalhub-order-queue',
+      visibilityTimeout: cdk.Duration.seconds(60),
+      deadLetterQueue: {
+        queue: orderDlq,
+        maxReceiveCount: 3,
+      },
+    });
+
+    // Lambda — CreateOrder (valida payload e publica na OrderQueue)
+    const createOrderFn = new NodejsFunction(this, 'CreateOrderFn', {
+      functionName: 'pedalhub-create-order',
+      entry: path.join(__dirname, '../lambda/create-order.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_22_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: cdk.Duration.seconds(10),
+      environment: {
+        ORDER_QUEUE_URL: orderQueue.queueUrl,
+      },
+    });
+
+    // Menor privilégio: apenas permissão de envio para a OrderQueue
+    orderQueue.grantSendMessages(createOrderFn);
+
+    // Rota POST /api/orders no HTTP API Gateway
+    this.httpApi.addRoutes({
+      path: '/api/orders',
+      methods: [apigwv2.HttpMethod.POST],
+      integration: new HttpLambdaIntegration(
+        'CreateOrderIntegration',
+        createOrderFn
+      ),
+    });
+
+    // DynamoDB — Tabela de Pedidos (On-Demand)
+    const ordersTable = new dynamodb.Table(this, 'OrdersTable', {
+      tableName: 'PedalHub-Orders',
+      partitionKey: {
+        name: 'orderId',
+        type: dynamodb.AttributeType.STRING,
+      },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    // Lambda — ProcessOrder (consome a OrderQueue e grava na tabela Orders)
+    const processOrderFn = new NodejsFunction(this, 'ProcessOrderFn', {
+      functionName: 'pedalhub-process-order',
+      entry: path.join(__dirname, '../lambda/process-order.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_22_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: cdk.Duration.seconds(10),
+      environment: {
+        ORDERS_TABLE_NAME: ordersTable.tableName,
+      },
+    });
+
+    // Menor privilégio: apenas escrita na tabela Orders
+    ordersTable.grantWriteData(processOrderFn);
+
+    // Trigger SQS -> Lambda com suporte a falhas parciais de lote
+    processOrderFn.addEventSource(
+      new lambdaEventSources.SqsEventSource(orderQueue, {
+        batchSize: 10,
+        reportBatchItemFailures: true,
+      })
+    );
+
+    // SNS — Tópico de alertas operacionais
+    const alertsTopic = new sns.Topic(this, 'AlertsTopic', {
+      topicName: 'pedalhub-alerts-topic',
+      displayName: 'PedalHub Alerts',
+    });
+
+    // Subscrição de e-mail via variável de ambiente 
+    const alertEmail = process.env.ALERT_EMAIL;
+    if (alertEmail) {
+      alertsTopic.addSubscription(
+        new snsSubscriptions.EmailSubscription(alertEmail)
+      );
+    }
+
+    // CloudWatch Alarm — Dispara quando existir pelo menos 1 mensagem visível na DLQ
+    const dlqAlarm = new cloudwatch.Alarm(this, 'OrderDlqAlarm', {
+      alarmName: 'pedalhub-order-dlq-not-empty',
+      alarmDescription:
+        'Alerta disparado quando um ou mais pedidos falham após max retries e entram na OrderDLQ.',
+      metric: orderDlq.metricApproximateNumberOfMessagesVisible({
+        period: cdk.Duration.minutes(1),
+        statistic: 'Maximum',
+      }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      comparisonOperator:
+        cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+
+    dlqAlarm.addAlarmAction(new cwActions.SnsAction(alertsTopic));
+
     // Outputs
    new cdk.CfnOutput(this, 'ApibaseUrl', {
       value: this.httpApi.apiEndpoint,
@@ -143,6 +260,26 @@ export class BackendStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'DistributionId', {
       value: distribution.distributionId,
       description: 'ID da distribuição CloudFront (para invalidação de cache)',
+    });
+
+    new cdk.CfnOutput(this, 'OrderQueueUrl', {
+      value: orderQueue.queueUrl,
+      description: 'URL da fila SQS principal de pedidos',
+    });
+
+    new cdk.CfnOutput(this, 'OrderDlqUrl', {
+      value: orderDlq.queueUrl,
+      description: 'URL da Dead Letter Queue (DLQ) de pedidos',
+    });
+
+    new cdk.CfnOutput(this, 'OrdersTableName', {
+      value: ordersTable.tableName,
+      description: 'Nome da tabela DynamoDB de pedidos',
+    });
+
+    new cdk.CfnOutput(this, 'AlertsTopicArn', {
+      value: alertsTopic.topicArn,
+      description: 'ARN do tópico SNS para alertas da DLQ',
     });
   }
 }

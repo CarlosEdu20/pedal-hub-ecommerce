@@ -9,6 +9,7 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import {NodejsFunction} from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as path from 'path';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
+import * as lambdaEventSources from 'aws-cdk-lib/aws-lambda-event-sources';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 
 export class BackendStack extends cdk.Stack {
@@ -163,6 +164,42 @@ export class BackendStack extends cdk.Stack {
       ),
     });
 
+    // DynamoDB — Tabela de Pedidos (On-Demand)
+    const ordersTable = new dynamodb.Table(this, 'OrdersTable', {
+      tableName: 'PedalHub-Orders',
+      partitionKey: {
+        name: 'orderId',
+        type: dynamodb.AttributeType.STRING,
+      },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    // Lambda — ProcessOrder (consome a OrderQueue e grava na tabela Orders)
+    const processOrderFn = new NodejsFunction(this, 'ProcessOrderFn', {
+      functionName: 'pedalhub-process-order',
+      entry: path.join(__dirname, '../lambda/process-order.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_22_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: cdk.Duration.seconds(10),
+      environment: {
+        ORDERS_TABLE_NAME: ordersTable.tableName,
+      },
+    });
+
+    // Menor privilégio: apenas escrita na tabela Orders
+    ordersTable.grantWriteData(processOrderFn);
+
+    // Trigger SQS -> Lambda com suporte a falhas parciais de lote
+    processOrderFn.addEventSource(
+      new lambdaEventSources.SqsEventSource(orderQueue, {
+        batchSize: 10,
+        reportBatchItemFailures: true,
+      })
+    );
+
     // Outputs
    new cdk.CfnOutput(this, 'ApibaseUrl', {
       value: this.httpApi.apiEndpoint,
@@ -197,6 +234,11 @@ export class BackendStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'OrderDlqUrl', {
       value: orderDlq.queueUrl,
       description: 'URL da Dead Letter Queue (DLQ) de pedidos',
+    });
+
+    new cdk.CfnOutput(this, 'OrdersTableName', {
+      value: ordersTable.tableName,
+      description: 'Nome da tabela DynamoDB de pedidos',
     });
   }
 }

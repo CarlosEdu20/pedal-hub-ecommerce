@@ -8,6 +8,7 @@ import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import {NodejsFunction} from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as path from 'path';
+import * as sqs from 'aws-cdk-lib/aws-sqs';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 
 export class BackendStack extends cdk.Stack {
@@ -119,6 +120,49 @@ export class BackendStack extends cdk.Stack {
     // menor privilégio: apenas leitura na tabela de produtos
     productsTable.grantReadData(getProductsFn);
 
+    // SQS — Dead Letter Queue (DLQ) para pedidos com falha após 3 tentativas
+    const orderDlq = new sqs.Queue(this, 'OrderDLQ', {
+      queueName: 'pedalhub-order-dlq',
+      retentionPeriod: cdk.Duration.days(14),
+    });
+
+    // SQS — Fila principal de pedidos (visibilityTimeout >= 6x timeout da ProcessOrder)
+    const orderQueue = new sqs.Queue(this, 'OrderQueue', {
+      queueName: 'pedalhub-order-queue',
+      visibilityTimeout: cdk.Duration.seconds(60),
+      deadLetterQueue: {
+        queue: orderDlq,
+        maxReceiveCount: 3,
+      },
+    });
+
+    // Lambda — CreateOrder (valida payload e publica na OrderQueue)
+    const createOrderFn = new NodejsFunction(this, 'CreateOrderFn', {
+      functionName: 'pedalhub-create-order',
+      entry: path.join(__dirname, '../lambda/create-order.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_22_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: cdk.Duration.seconds(10),
+      environment: {
+        ORDER_QUEUE_URL: orderQueue.queueUrl,
+      },
+    });
+
+    // Menor privilégio: apenas permissão de envio para a OrderQueue
+    orderQueue.grantSendMessages(createOrderFn);
+
+    // Rota POST /api/orders no HTTP API Gateway
+    this.httpApi.addRoutes({
+      path: '/api/orders',
+      methods: [apigwv2.HttpMethod.POST],
+      integration: new HttpLambdaIntegration(
+        'CreateOrderIntegration',
+        createOrderFn
+      ),
+    });
+
     // Outputs
    new cdk.CfnOutput(this, 'ApibaseUrl', {
       value: this.httpApi.apiEndpoint,
@@ -143,6 +187,16 @@ export class BackendStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'DistributionId', {
       value: distribution.distributionId,
       description: 'ID da distribuição CloudFront (para invalidação de cache)',
+    });
+
+    new cdk.CfnOutput(this, 'OrderQueueUrl', {
+      value: orderQueue.queueUrl,
+      description: 'URL da fila SQS principal de pedidos',
+    });
+
+    new cdk.CfnOutput(this, 'OrderDlqUrl', {
+      value: orderDlq.queueUrl,
+      description: 'URL da Dead Letter Queue (DLQ) de pedidos',
     });
   }
 }

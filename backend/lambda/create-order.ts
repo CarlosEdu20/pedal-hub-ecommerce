@@ -1,0 +1,104 @@
+import { randomUUID } from 'crypto';
+import { SQSClient, SendMessageCommand } from '@aws-sdk/client-sqs';
+import type {
+  APIGatewayProxyEventV2,
+  APIGatewayProxyResultV2,
+} from 'aws-lambda';
+
+interface OrderItemInput {
+    productId: string;
+    name: string;
+    price: number;
+    quantity: number;
+}
+
+interface CreateOrderPayload {
+    customerName?: string;
+    customerEmail?: string;
+    items: OrderItemInput[];
+}
+
+const sqsClient = new SQSClient({});
+
+const jsonResponse = (
+    statusCode: number,
+    body: Record<string, unknown>
+
+): APIGatewayProxyResultV2 => ({
+    statusCode,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+});
+
+export const handler = async (
+    event: APIGatewayProxyEventV2
+): Promise<APIGatewayProxyResultV2> => {
+    const queueUrl = process.env.ORDER_QUEUE_URL;
+
+  if (!queueUrl) {
+    return jsonResponse(500, { message: 'ORDER_QUEUE_URL não configurada.' });
+  }
+
+  if (!event.body) {
+    return jsonResponse(400, { message: 'Corpo da requisição ausente.' });
+  }
+
+  let payload: CreateOrderPayload;
+  try {
+    payload = JSON.parse(event.body) as CreateOrderPayload;
+  } 
+  catch (error) {
+    return jsonResponse(400, { message: 'Corpo da requisição inválido.' });
+  }
+
+  if (!Array.isArray(payload.items) || payload.items.length === 0) {
+    return jsonResponse(400, { message: 'O pedido precisa conter pelo menos um item.' });
+  }
+
+  const hasInvalidItem = payload.items.some(
+    (item) =>
+      !item.productId ||
+      !item.name ||
+      typeof item.price !== 'number' ||
+      item.price < 0 ||
+      typeof item.quantity !== 'number' ||
+      item.quantity <= 0
+  );
+
+  const total = Number(
+    payload.items
+      .reduce((acc, item) => acc + item.price * item.quantity, 0)
+      .toFixed(2)
+  );
+
+  const order = {
+    orderId: randomUUID(),
+    customerName: payload.customerName?.trim() || 'Cliente PedalHub',
+    customerEmail: payload.customerEmail?.trim() || 'nao-informado@pedalhub.local',
+    items: payload.items,
+    total,
+    status: 'PENDING',
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    await sqsClient.send(
+      new SendMessageCommand({
+        QueueUrl: queueUrl,
+        MessageBody: JSON.stringify(order),
+      })
+    );
+
+    return jsonResponse(202, {
+      message: 'Pedido recebido e enfileirado para processamento.',
+      orderId: order.orderId,
+      status: order.status,
+      total: order.total,
+    });
+  } catch (error) {
+    console.error('Erro ao publicar pedido na fila SQS:', error);
+    return jsonResponse(500, {
+      message: 'Erro interno ao enfileirar o pedido.',
+    });
+  }
+};

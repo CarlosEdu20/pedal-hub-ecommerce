@@ -13,3 +13,23 @@ export interface CartItem {
   product: Product;
   quantity: number;
 }
+
+export interface OrderItemPayload {
+  productId: string;
+  name: string;
+  price: number;
+  quantity: number;
+}
+
+export interface CreateOrderRequest {
+  customerName: string;
+  customerEmail: string;
+  items: OrderItemPayload[];
+}
+
+export interface CreateOrderResponse {
+  message: string;
+  orderId: string;
+  status: string;
+  total: number;
+}

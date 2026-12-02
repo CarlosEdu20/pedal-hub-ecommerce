@@ -65,11 +65,6 @@ export const handler = async (
       item.quantity <= 0
   );
 
-  if (hasInvalidItem) {
-  return jsonResponse(400, {
-    message: 'Um ou mais itens do pedido possuem dados inválidos.',
-  });
-
   const total = Number(
     payload.items
       .reduce((acc, item) => acc + item.price * item.quantity, 0)

@@ -67,7 +67,7 @@ export const handler = async (
 
   if (hasInvalidItem) {
   return jsonResponse(400, {
-    message: 'Um ou mais itens do pedido possuem dados inválidos.',
+    message: 'Um ou mais itens do pedido do carrinho possuem dados inválidos.',
   });
 }
 

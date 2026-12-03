@@ -15,6 +15,8 @@ import * as path from 'path';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import * as lambdaEventSources from 'aws-cdk-lib/aws-lambda-event-sources';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import * as cognito from 'aws-cdk-lib/aws-cognito';
+import { HttpUserPoolAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
 
 export class BackendStack extends cdk.Stack {
   public readonly httpApi: apigwv2.HttpApi;
@@ -35,9 +37,11 @@ export class BackendStack extends cdk.Stack {
         allowMethods: [
           apigwv2.CorsHttpMethod.GET,
           apigwv2.CorsHttpMethod.POST,
+          apigwv2.CorsHttpMethod.PUT,
+          apigwv2.CorsHttpMethod.DELETE,
           apigwv2.CorsHttpMethod.OPTIONS,
         ],
-        allowHeaders: ['Content-Type'],
+        allowHeaders: ['Content-Type', 'Authorization'],
         maxAge: cdk.Duration.days(1),
       },
     });
@@ -89,6 +93,77 @@ export class BackendStack extends cdk.Stack {
       }
     );
 
+    const userPool = new cognito.UserPool(this, 'PedalHubUserPool', {
+      userPoolName: 'pedalhub-users',
+      selfSignUpEnabled: true,
+      signInAliases: { email: true },
+      autoVerify: { email: true },
+      standardAttributes: {
+        email: { required: true, mutable: true },
+        fullname: { required: false, mutable: true },
+      },
+      passwordPolicy: {
+        minLength: 8,
+        requireLowercase: true,
+        requireDigits: true,
+        requireUppercase: false,
+        requireSymbols: false,
+      },
+      accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    // Domínio com Managed Login (mesmo padrão da tela do seu colega)
+    const userPoolDomain = userPool.addDomain('PedalHubCognitoDomain', {
+      cognitoDomain: {
+        domainPrefix: `pedalhub-${this.account}`,
+      },
+      managedLoginVersion: cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN,
+    });
+
+    // App Client público (SPA + OAuth 2.0 Authorization Code + PKCE)
+    const userPoolClient = userPool.addClient('PedalHubWebClient', {
+      userPoolClientName: 'pedalhub-web-client',
+      generateSecret: false,
+      authFlows: {
+        userSrp: true,
+      },
+      oAuth: {
+        flows: {
+          authorizationCodeGrant: true,
+        },
+        scopes: [
+          cognito.OAuthScope.OPENID,
+          cognito.OAuthScope.EMAIL,
+          cognito.OAuthScope.PROFILE,
+        ],
+        callbackUrls: [
+          'http://localhost:5173',
+          'http://localhost:5173/',
+          'http://localhost:4173',
+          'http://localhost:4173/',
+          `https://${distribution.distributionDomainName}`,
+          `https://${distribution.distributionDomainName}/`,
+        ],
+        logoutUrls: [
+          'http://localhost:5173',
+          'http://localhost:5173/',
+          'http://localhost:4173',
+          'http://localhost:4173/',
+          `https://${distribution.distributionDomainName}`,
+          `https://${distribution.distributionDomainName}/`,
+        ],
+      },
+    });
+
+    const cognitoAuthorizer = new HttpUserPoolAuthorizer(
+      'PedalHubCognitoAuthorizer',
+      userPool,
+      {
+        userPoolClients: [userPoolClient],
+      }
+    );
+
     // 4. DynamoDB para produtos
     const productsTable = new dynamodb.Table(this, 'ProductsTable', {
       tableName: 'PedalHub-Products',
@@ -124,6 +199,45 @@ export class BackendStack extends cdk.Stack {
 
     // menor privilégio: apenas leitura na tabela de produtos
     productsTable.grantReadData(getProductsFn);
+
+    const cartsTable = new dynamodb.Table(this, 'CartsTable', {
+      tableName: 'PedalHub-Carts',
+      partitionKey: {
+        name: 'userId',
+        type: dynamodb.AttributeType.STRING,
+      },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    // Lambda — Cart (GET, PUT e DELETE /api/cart)
+    const cartFn = new NodejsFunction(this, 'CartFn', {
+      functionName: 'pedalhub-cart',
+      entry: path.join(__dirname, '../lambda/cart.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_22_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: cdk.Duration.seconds(10),
+      environment: {
+        CARTS_TABLE_NAME: cartsTable.tableName,
+      },
+    });
+
+    cartsTable.grantReadWriteData(cartFn);
+
+    this.httpApi.addRoutes({
+      path: '/api/cart',
+      methods: [
+        apigwv2.HttpMethod.GET,
+        apigwv2.HttpMethod.PUT,
+        apigwv2.HttpMethod.DELETE,
+      ],
+      integration: new HttpLambdaIntegration('CartIntegration', cartFn),
+      authorizer: cognitoAuthorizer,
+    });
+
+
 
     // SQS — Dead Letter Queue (DLQ) para pedidos com falha após 3 tentativas
     const orderDlq = new sqs.Queue(this, 'OrderDLQ', {
@@ -166,6 +280,7 @@ export class BackendStack extends cdk.Stack {
         'CreateOrderIntegration',
         createOrderFn
       ),
+      authorizer: cognitoAuthorizer,
     });
 
     // DynamoDB — Tabela de Pedidos (On-Demand)
@@ -178,6 +293,20 @@ export class BackendStack extends cdk.Stack {
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
+
+    ordersTable.addGlobalSecondaryIndex({
+      indexName: 'userId-createdAt-index',
+      partitionKey: {
+        name: 'userId',
+        type: dynamodb.AttributeType.STRING,
+      },
+      sortKey: {
+        name: 'createdAt',
+        type: dynamodb.AttributeType.STRING,
+      },
+    });
+
+
 
     // Lambda — ProcessOrder (consome a OrderQueue e grava na tabela Orders)
     const processOrderFn = new NodejsFunction(this, 'ProcessOrderFn', {
@@ -192,6 +321,8 @@ export class BackendStack extends cdk.Stack {
         ORDERS_TABLE_NAME: ordersTable.tableName,
       },
     });
+
+    cartsTable.grantReadWriteData(processOrderFn);
 
     // Menor privilégio: apenas escrita na tabela Orders
     ordersTable.grantWriteData(processOrderFn);
@@ -280,6 +411,21 @@ export class BackendStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'AlertsTopicArn', {
       value: alertsTopic.topicArn,
       description: 'ARN do tópico SNS para alertas da DLQ',
+    });
+
+    new cdk.CfnOutput(this, 'CognitoUserPoolId', {
+      value: userPool.userPoolId,
+      description: 'ID do User Pool do Cognito',
+    });
+
+    new cdk.CfnOutput(this, 'CognitoClientId', {
+      value: userPoolClient.userPoolClientId,
+      description: 'Client ID público do front-end PedalHub',
+    });
+
+    new cdk.CfnOutput(this, 'CognitoDomainUrl', {
+      value: `https://${userPoolDomain.domainName}.auth.${this.region}.amazoncognito.com`,
+      description: 'URL base do Managed Login do Cognito',
     });
   }
 }

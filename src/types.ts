@@ -14,6 +14,21 @@ export interface CartItem {
   quantity: number;
 }
 
+export interface ApiCartItem {
+  id: number;
+  name: string;
+  price: number;
+  image?: string;
+  quantity: number;
+}
+
+export interface CartResponse {
+  userId: string;
+  items: ApiCartItem[];
+  updatedAt?: string | null;
+  message?: string;
+}
+
 export interface OrderItemPayload {
   productId: string;
   name: string;
@@ -22,14 +37,15 @@ export interface OrderItemPayload {
 }
 
 export interface CreateOrderRequest {
-  customerName: string;
-  customerEmail: string;
+  customerName?: string;
+  customerEmail?: string;
   items: OrderItemPayload[];
 }
 
 export interface CreateOrderResponse {
   message: string;
   orderId: string;
+  userId?: string;
   status: string;
   total: number;
 }

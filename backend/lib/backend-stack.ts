@@ -200,6 +200,8 @@ export class BackendStack extends cdk.Stack {
     // menor privilégio: apenas leitura na tabela de produtos
     productsTable.grantReadData(getProductsFn);
 
+    
+
     const cartsTable = new dynamodb.Table(this, 'CartsTable', {
       tableName: 'PedalHub-Carts',
       partitionKey: {
@@ -327,6 +329,29 @@ export class BackendStack extends cdk.Stack {
     // Menor privilégio: apenas escrita na tabela Orders
     ordersTable.grantWriteData(processOrderFn);
 
+
+    const getOrdersLambda = new NodejsFunction(this, 'GetOrdersFunction', {
+      runtime: lambda.Runtime.NODEJS_20_X,
+      entry: path.join(__dirname, '../lambda/get-orders.ts'),
+      handler: 'handler',
+      environment: {
+        ORDERS_TABLE_NAME: ordersTable.tableName,
+        ORDERS_USER_INDEX_NAME: 'userId-createdAt-index',
+      },
+    });
+
+    ordersTable.grantReadData(getOrdersLambda);
+
+    this.httpApi.addRoutes({
+      path: '/api/orders',
+      methods: [apigwv2.HttpMethod.GET],
+      integration: new HttpLambdaIntegration(
+        'GetOrdersIntegration',
+        getOrdersLambda
+      ),
+      authorizer: cognitoAuthorizer,
+    });
+
     // Trigger SQS -> Lambda com suporte a falhas parciais de lote
     processOrderFn.addEventSource(
       new lambdaEventSources.SqsEventSource(orderQueue, {
@@ -366,6 +391,8 @@ export class BackendStack extends cdk.Stack {
     });
 
     dlqAlarm.addAlarmAction(new cwActions.SnsAction(alertsTopic));
+
+    
 
     // Outputs
    new cdk.CfnOutput(this, 'ApibaseUrl', {

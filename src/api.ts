@@ -5,7 +5,10 @@ import type {
   CreateOrderRequest,
   CreateOrderResponse,
   Product,
+  Order,
+  OrdersResponse,
 } from './types';
+
 
 async function authFetch(
   input: string,
@@ -116,4 +119,25 @@ export async function createOrder(
   }
 
   return data as CreateOrderResponse;
+}
+
+export async function fetchOrders(): Promise<Order[]> {
+  const response = await authFetch('/api/orders', { method: 'GET' });
+  const data = (await response.json().catch(() => null)) as OrdersResponse | null;
+
+  if (!response.ok) {
+    throw new Error(
+      data?.message || `Falha ao carregar pedidos: ${response.status}`
+    );
+  }
+
+  return (data?.orders ?? []).map((order) => ({
+    ...order,
+    total: Number(order.total ?? 0),
+    items: (order.items ?? []).map((item) => ({
+      ...item,
+      price: Number(item.price ?? 0),
+      quantity: Number(item.quantity ?? 1),
+    })),
+  }));
 }

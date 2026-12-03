@@ -40,6 +40,8 @@
       <span class="fw-bold">Pedal<span class="text-warning">Hub</span></span>
     </a>
 
+
+
     <!-- Grupo de Botões (Nunca quebra linha) -->
     <div class="d-flex align-items-center gap-2 gap-sm-3 ms-auto flex-nowrap">
       <!-- 1. Botão Como Fiz -->
@@ -81,6 +83,13 @@
           class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none">
           0
         </span>
+      </button>
+
+      <button id="btn-orders" type="button"
+        class="btn btn-outline-warning rounded-pill d-inline-flex align-items-center gap-1 gap-sm-2 px-2 px-sm-3 py-1 py-sm-2 fw-semibold"
+        title="Ver meus pedidos">
+        <i class="bi bi-receipt-cutoff"></i>
+        <span class="d-none d-sm-inline small">Pedidos</span>
       </button>
 
       <!-- 4. Botão GitHub -->
@@ -488,6 +497,33 @@
       </div>
     </div>
   </div>
+
+  <!-- Modal: Meus Pedidos -->
+<!-- Modal: Meus Pedidos -->
+<div class="modal fade" id="ordersModal" data-bs-theme="dark" tabindex="-1" aria-labelledby="ordersModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+    <div class="modal-content text-light border border-secondary border-opacity-50 shadow-lg" style="background-color: #14171c;">
+      <div class="modal-header border-secondary border-opacity-50 d-flex align-items-center justify-content-between gap-3">
+        <h5 class="modal-title d-flex align-items-center gap-2 mb-0 fw-bold text-white" id="ordersModalLabel">
+          <i class="bi bi-receipt-cutoff text-warning"></i>
+          <span>Meus Pedidos</span>
+        </h5>
+        <div class="d-flex align-items-center gap-2 ms-auto">
+          <button id="btn-refresh-orders" type="button"
+            class="btn btn-outline-warning btn-sm rounded-pill d-inline-flex align-items-center gap-1 px-3"
+            title="Atualizar lista de pedidos">
+            <i class="bi bi-arrow-clockwise"></i>
+            <span class="d-none d-sm-inline">Atualizar</span>
+          </button>
+          <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal" aria-label="Fechar"></button>
+        </div>
+      </div>
+      <div class="modal-body p-3 p-sm-4" id="orders-list">
+        <p class="text-white-50 text-center my-4">Carregando seus pedidos...</p>
+      </div>
+    </div>
+  </div>
+</div>
 
   <!-- Footer -->
   <!-- Footer com Maior Legibilidade e Botão Centralizado -->

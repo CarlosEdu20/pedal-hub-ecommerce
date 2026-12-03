@@ -49,3 +49,27 @@ export interface CreateOrderResponse {
   status: string;
   total: number;
 }
+
+export interface OrderItem {
+  productId: string;
+  name: string;
+  price: number;
+  quantity: number;
+}
+
+export interface Order {
+  orderId: string;
+  userId?: string;
+  customerName?: string;
+  customerEmail?: string;
+  status?: string;
+  total: number;
+  createdAt?: string;
+  items: OrderItem[];
+}
+
+export interface OrdersResponse {
+  userId: string;
+  orders: Order[];
+  message?: string;
+}

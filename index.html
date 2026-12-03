@@ -31,48 +31,68 @@
 
 
   <!-- Navbar -->
-  <header class="navbar navbar-dark sticky-top py-2">
-    <div class="container-fluid px-3 px-md-4 d-flex align-items-center justify-content-between flex-nowrap">
+ <header class="navbar navbar-dark sticky-top py-2">
+  <div class="container-fluid px-3 px-md-4 d-flex align-items-center justify-content-between flex-nowrap">
 
-      <!-- Logo / Marca -->
-      <a class="navbar-brand d-flex align-items-center gap-2 me-0 flex-shrink-0" href="#">
-        <i class="bi bi-bicycle text-warning fs-4"></i>
-        <span class="fw-bold">Pedal<span class="text-warning">Hub</span></span>
+    <!-- Logo / Marca -->
+    <a class="navbar-brand d-flex align-items-center gap-2 me-0 flex-shrink-0" href="#">
+      <i class="bi bi-bicycle text-warning fs-4"></i>
+      <span class="fw-bold">Pedal<span class="text-warning">Hub</span></span>
+    </a>
+
+    <!-- Grupo de Botões (Nunca quebra linha) -->
+    <div class="d-flex align-items-center gap-2 gap-sm-3 ms-auto flex-nowrap">
+      <!-- 1. Botão Como Fiz -->
+      <a href="/como-fiz.html"
+        class="btn btn-outline-warning rounded-pill d-inline-flex align-items-center gap-1 gap-sm-2 px-2 px-sm-3 py-1 py-sm-2 fw-semibold"
+        title="Como Fiz">
+        <i class="bi bi-play-circle fs-5"></i>
+        <span class="d-none d-sm-inline small">Como Fiz</span>
       </a>
 
-      <!-- Grupo de Botões (Nunca quebra linha) -->
-      <div class="d-flex align-items-center gap-2 gap-sm-3 ms-auto flex-nowrap">
-        <!-- 1. Botão Como Fiz (Ícone sempre visível, texto visível a partir de telas sm) -->
-         <a href="/como-fiz.html"
-  class="btn btn-outline-warning rounded-pill d-inline-flex align-items-center gap-1 gap-sm-2 px-2 px-sm-3 py-1 py-sm-2 fw-semibold"
-  title="Como Fiz">
-  <i class="bi bi-play-circle fs-5"></i>
-  <span class="d-none d-sm-inline small">Como Fiz</span>
-</a>
-       
+      <!-- 2. Autenticação (Entrar / Usuário Logado + Sair) -->
+      <button id="btn-login" type="button"
+        class="btn btn-outline-light rounded-pill d-inline-flex align-items-center gap-1 gap-sm-2 px-2 px-sm-3 py-1 py-sm-2 fw-semibold"
+        title="Entrar ou criar conta">
+        <i class="bi bi-person-circle fs-5"></i>
+        <span class="d-none d-sm-inline small">Entrar</span>
+      </button>
 
-        <!-- 2. Botão Carrinho -->
-        <button id="btn-cart-toggle"
-          class="btn btn-warning rounded-circle position-relative d-inline-flex align-items-center justify-content-center btn-icon"
-          type="button" data-bs-toggle="offcanvas" data-bs-target="#cartOffcanvas" aria-controls="cartOffcanvas"
-          aria-label="Abrir carrinho">
-          <i class="bi bi-cart3"></i>
-          <span id="cart-count"
-            class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none">
-            0
-          </span>
+      <div id="auth-user-menu" class="d-flex align-items-center gap-2 d-none">
+        <span
+          class="d-none d-md-inline-flex align-items-center gap-1 text-light small border border-secondary rounded-pill px-2 py-1">
+          <i class="bi bi-person-check-fill text-warning"></i>
+          <span id="auth-user-email" class="text-truncate" style="max-width: 150px;"></span>
+        </span>
+        <button id="btn-logout" type="button"
+          class="btn btn-outline-danger rounded-circle d-inline-flex align-items-center justify-content-center btn-icon"
+          title="Sair da conta" aria-label="Sair da conta">
+          <i class="bi bi-box-arrow-right"></i>
         </button>
-
-        <!-- 3. Botão GitHub -->
-        <a href="https://github.com/CarlosEdu20/pedal-hub-ecommerce" target="_blank" rel="noopener noreferrer"
-          class="btn btn-outline-secondary text-light rounded-circle d-inline-flex align-items-center justify-content-center btn-icon"
-          title="Ver Repositório no GitHub">
-          <i class="bi bi-github"></i>
-        </a>
       </div>
 
+      <!-- 3. Botão Carrinho -->
+      <button id="btn-cart-toggle"
+        class="btn btn-warning rounded-circle position-relative d-inline-flex align-items-center justify-content-center btn-icon"
+        type="button" data-bs-toggle="offcanvas" data-bs-target="#cartOffcanvas" aria-controls="cartOffcanvas"
+        aria-label="Abrir carrinho">
+        <i class="bi bi-cart3"></i>
+        <span id="cart-count"
+          class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none">
+          0
+        </span>
+      </button>
+
+      <!-- 4. Botão GitHub -->
+      <a href="https://github.com/CarlosEdu20/pedal-hub-ecommerce" target="_blank" rel="noopener noreferrer"
+        class="btn btn-outline-secondary text-light rounded-circle d-inline-flex align-items-center justify-content-center btn-icon"
+        title="Ver Repositório no GitHub">
+        <i class="bi bi-github"></i>
+      </a>
     </div>
-  </header>
+
+  </div>
+</header>
 
   <!-- Hero Section -->
   <section class="hero-section text-center mb-3">

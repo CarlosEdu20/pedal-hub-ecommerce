@@ -1,8 +1,41 @@
+import { clearLocalSession, getAuthToken } from './auth';
 import type {
+  ApiCartItem,
+  CartResponse,
   CreateOrderRequest,
   CreateOrderResponse,
   Product,
 } from './types';
+
+async function authFetch(
+  input: string,
+  init: RequestInit = {}
+): Promise<Response> {
+  const token = await getAuthToken();
+
+  if (!token) {
+    throw new Error('Você precisa estar logado para realizar esta ação.');
+  }
+
+  const headers = new Headers(init.headers);
+  headers.set('Authorization', `Bearer ${token}`);
+
+  if (init.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const response = await fetch(input, {
+    ...init,
+    headers,
+  });
+
+  if (response.status === 401) {
+    clearLocalSession();
+    throw new Error('Sua sessão expirou. Faça login novamente.');
+  }
+
+  return response;
+}
 
 export async function fetchProducts(): Promise<Product[]> {
   const response = await fetch('/api/products');
@@ -20,21 +53,66 @@ export async function fetchProducts(): Promise<Product[]> {
   }));
 }
 
+export async function fetchCart(): Promise<ApiCartItem[]> {
+  const response = await authFetch('/api/cart', { method: 'GET' });
+  const data = (await response.json().catch(() => null)) as CartResponse | null;
+
+  if (!response.ok) {
+    throw new Error(
+      data?.message || `Falha ao carregar carrinho: ${response.status}`
+    );
+  }
+
+  return (data?.items ?? []).map((item) => ({
+    ...item,
+    id: Number(item.id),
+    price: Number(item.price),
+    quantity: Number(item.quantity),
+  }));
+}
+
+export async function saveCart(items: ApiCartItem[]): Promise<CartResponse> {
+  const response = await authFetch('/api/cart', {
+    method: 'PUT',
+    body: JSON.stringify({ items }),
+  });
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new Error(
+      data?.message || `Falha ao salvar carrinho: ${response.status}`
+    );
+  }
+
+  return data as CartResponse;
+}
+
+export async function clearCart(): Promise<void> {
+  const response = await authFetch('/api/cart', { method: 'DELETE' });
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new Error(
+      data?.message || `Falha ao limpar carrinho: ${response.status}`
+    );
+  }
+}
+
 export async function createOrder(
   payload: CreateOrderRequest
 ): Promise<CreateOrderResponse> {
-  const response = await fetch('/api/orders', {
+  const response = await authFetch('/api/orders', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
     body: JSON.stringify(payload),
   });
 
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    throw new Error(data?.message || `Falha ao enviar pedido: ${response.status}`);
+    throw new Error(
+      data?.message || `Falha ao enviar pedido: ${response.status}`
+    );
   }
 
   return data as CreateOrderResponse;

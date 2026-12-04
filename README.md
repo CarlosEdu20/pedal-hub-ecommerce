@@ -141,7 +141,7 @@ pedal-hub-ecommerce/
 │   ├── cdk.json                    # Configuração do AWS CDK
 │   └── package.json                # Dependências do back-end e scripts CDK
 ├── public/
-│   ├── architecture/                # Diagrama da arquitetura serverless na AWS
+│   ├── architecture/               # Diagrama da arquitetura serverless na AWS
 │   ├── data/                       # Dados estáticos e catálogo base (JSON)
 │   ├── finops/                     # Estimativa oficial de custos da AWS (PDF)
 │   ├── images/                     # Imagens de produtos e assets otimizados (WebP)
@@ -174,7 +174,7 @@ Nesta etapa, vamos preparar o ambiente local para executar o front-end do PedalH
 Primeiro, faça o clone do repositório e acesse a pasta do projeto:
 
 ```bash
-git clone [https://github.com/CarlosEdu20/pedal-hub-ecommerce.git](https://github.com/CarlosEdu20/pedal-hub-ecommerce.git)
+git clone https://github.com/CarlosEdu20/pedal-hub-ecommerce.git
 cd pedal-hub-ecommerce
 ```
 
@@ -216,8 +216,7 @@ Com as variáveis já configuradas, inicie o servidor local do Vite:
 npm run dev
 ```
 
-A aplicação ficará disponível em **`http://localhost:5173`**, com *Hot Module Replacement* (HMR) e verificação de TypeScript em tempo real.
-
+A aplicação ficará disponível em http://localhost:5173, com suporte a Hot Module Replacement (HMR), permitindo visualizar alterações na interface sem precisar recarregar a página manualmente.
 
 Antes de gerar uma nova versão para produção, valide a tipagem estrita (`strict: true`) sem emitir arquivos:
 
@@ -231,7 +230,7 @@ Para gerar o bundle otimizado de produção na pasta `dist/`:
 npm run build
 ```
 
-Caso queira simular o comportamento exato do build de produção antes de publicar no S3:
+O comando preview disponibiliza localmente os arquivos gerados na pasta dist/, permitindo verificar o resultado do build antes da publicação na AWS.
 
 ```bash
 npm run preview
@@ -510,7 +509,7 @@ Quatro decisões técnicas explicam a eficiência financeira do projeto:
 
 ### 5.4. Evidências da estimativa
 
-- **Relatório oficial exportado (PDF):** [`docs/finops/aws-pricing-estimate.pdf`](docs/finops/aws-pricing-estimate.pdf)
+- **Relatório oficial exportado (PDF):** [`aws-pricing-estimate.pdf`](public/finops/Calculadora de preços do PedalHub.pdf)
 - **Link interativo da simulação:** [Abrir estimativa na AWS Pricing Calculator](https://calculator.aws/#/estimate?id=d6000857633cb13779cb84028ed3f0adff371559)
 
 *Observação: os valores refletem a simulação realizada em 04/12/2026 na região `us-east-1` e não incluem eventuais tributos aplicáveis. O valor final da fatura varia conforme o tráfego real em produção.*

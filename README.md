@@ -377,3 +377,50 @@ Como o checkout funciona de forma assíncrona, a fila SQS foi configurada para l
 Como filas SQS padrão podem ocasionalmente entregar a mesma mensagem mais de uma vez, a função `pedalhub-process-order` usa uma trava condicional no DynamoDB (`attribute_not_exists(orderId)`). Se um pedido duplicado chegar, o banco recusa a segunda gravação e o código trata o aviso silenciosamente — evitando pedidos cobrados ou registrados em duplicidade.
 
 Por fim, se uma mensagem continuar falhando após as 3 tentativas, ela não se perde: é enviada automaticamente para uma fila de contingência (**Dead-Letter Queue**) onde fica retida por 14 dias. Assim que isso acontece, um alarme no CloudWatch dispara uma notificação via **Amazon SNS** para alertar a equipe.
+
+
+## Etapa 5: Estimativa de custos e FinOps
+
+Para garantir previsibilidade financeira desde o primeiro dia, toda a infraestrutura do **PedalHub** foi mapeada na **AWS Pricing Calculator** na região **Leste dos EUA (`us-east-1` — N. Virginia)**. A escolha por uma arquitetura 100% *serverless* elimina gastos com servidores ociosos, já que os serviços escolhidos para essa arquitetura são sob demanda.
+
+### 5.1. Cenário simulado 
+
+A estimativa foi calculada para uma loja em fase de tração inicial, considerando os seguintes volumes de usuários mensais:
+- **5.000** usuários ativos mensais (MAU) autenticados via Cognito;
+- **50.000** requisições mensais na API e no CloudFront, com **10 GB** de tráfego de saída para a internet;
+- **5.000** pedidos finalizados por mês (equivalente a **15.000** operações na fila SQS considerando envio, leitura e remoção);
+- **1 GB** de armazenamento no S3 (front-end), **1 GB** no DynamoDB (tabelas e índice) e **1 GB** de logs no CloudWatch.
+
+### 5.2. Resumo de custos por serviço
+
+| Serviço AWS | Papel na arquitetura | Premissa principal | Custo inicial | Custo mensal |
+| :--- | :--- | :--- | :---: | :---: |
+| **Amazon CloudFront** | Entrega do site e proxy `/api/*` | 10 GB de saída + 50.000 req. HTTPS | US$ 0,00 | **US$ 0,90** |
+| **Amazon CloudWatch** | Logs das Lambdas e alarme da DLQ | 1 GB de logs padrão + 1 alarme | US$ 0,00 | **US$ 0,60** |
+| **Amazon DynamoDB** | Tabelas de catálogo, carrinho e pedidos | 1 GB (Standard) + itens médios de 1 KB | US$ 0,00 | **US$ 0,25** |
+| **Amazon S3** | Arquivos estáticos do front-end (privado) | 1 GB (Standard) + 10.000 req. GET | US$ 0,00 | **US$ 0,03** |
+| **Amazon SQS** | Fila de checkout assíncrono + DLQ | 15.000 solicitações (fila Standard) | US$ 0,00 | **US$ 0,01** |
+| **Amazon API Gateway** | Roteamento da HTTP API | 50.000 req. HTTP (payload médio de 5 KB) | US$ 0,00 | **US$ 0,00** |
+| **AWS Lambda** | 5 funções de back-end (ARM64/Graviton) | 50.000 invocações (512 MB) | US$ 0,00 | **US$ 0,00** |
+| **Amazon Cognito** | Cadastro e login de clientes | 5.000 MAUs | US$ 0,00 | **US$ 0,00** |
+| **Amazon SNS** | Alerta por e-mail em falhas da DLQ | 100 notificações/mês | US$ 0,00 | **US$ 0,00** |
+| **Total estimado** | — | — | **US$ 0,00** | **US$ 1,79** |
+
+> **Projeção anual:** mantendo esse volume de operação, o custo total estimado para 12 meses é de **US$ 21,48**, sem nenhum investimento inicial.
+
+---
+
+### 5.3. Por que essa arquitetura custa tão pouco?
+
+Quatro decisões técnicas explicam a eficiência financeira do projeto:
+- **Computação sob demanda com Graviton (ARM64):** as 5 funções Lambda rodam em processadores ARM64 (mais econômicos que x86) e permanecem integralmente cobertas pela camada gratuita permanente da AWS para esse volume.
+- **HTTP API em vez de REST API:** no API Gateway, o modelo HTTP oferece menor latência e custa cerca de 70% menos que uma REST API tradicional quando o tráfego cresce.
+- **Banco e fila sem capacidade ociosa:** o DynamoDB em modo sob demanda e a fila SQS Standard evitam pagar por instâncias de banco de dados ou brokers ligados 24 horas por dia.
+- **Autenticação e alertas dentro das faixas gratuitas:** tanto os 5.000 usuários ativos no Cognito quanto os alertas de erro por e-mail via SNS ficam bem abaixo dos limites mensais sem cobrança.
+
+### 5.4. Evidências da estimativa
+
+- **Relatório oficial exportado (PDF):** [`docs/finops/aws-pricing-estimate.pdf`](docs/finops/aws-pricing-estimate.pdf)
+- **Link interativo da simulação:** [Abrir estimativa na AWS Pricing Calculator](https://calculator.aws/#/estimate?id=d6000857633cb13779cb84028ed3f0adff371559)
+
+*Observação: os valores refletem a simulação realizada em 04/12/2026 na região `us-east-1` e não incluem eventuais tributos aplicáveis. O valor final da fatura varia conforme o tráfego real em produção.*

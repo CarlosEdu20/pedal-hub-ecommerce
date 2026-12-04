@@ -72,6 +72,7 @@ node --version
 npm --version
 aws --version
 ```
+---
 
 ## Índice
 
@@ -467,6 +468,7 @@ Essa fila mantém as mensagens que não puderam ser processadas por até **14 di
 
 Por fim, configurei um alarme no **Amazon CloudWatch** para monitorar a fila de contingência. Quando uma mensagem chega à DLQ, o alarme pode acionar uma notificação por meio do **Amazon SNS**, permitindo que a equipe identifique e investigue o problema.
 
+---
 
 ## Etapa 5: Estimativa de custos e FinOps
 
@@ -474,7 +476,7 @@ Para garantir previsibilidade financeira desde o primeiro dia, toda a infraestru
 
 ### 5.1. Cenário simulado 
 
-A estimativa foi calculada para uma loja em fase de tração inicial, considerando os seguintes volumes de usuários mensais:
+A estimativa foi calculada para uma loja em fase de tração inicial, considerando os seguintes volumes mensais:
 - **5.000** usuários ativos mensais (MAU) autenticados via Cognito;
 - **50.000** requisições mensais na API e no CloudFront, com **10 GB** de tráfego de saída para a internet;
 - **5.000** pedidos finalizados por mês (equivalente a **15.000** operações na fila SQS considerando envio, leitura e remoção);

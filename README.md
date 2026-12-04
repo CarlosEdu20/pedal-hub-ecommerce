@@ -1,60 +1,71 @@
+# PedalHub — E-commerce Headless Serverless na AWS
+
 ## 🌐 Acesse o projeto
 
-- 🔗 **Loja Online (CloudFront HTTPS):** https://d248kl1fcf06mh.cloudfront.net/
-- 📄 **Página Técnica (`/como-fiz.html`):** https://d248kl1fcf06mh.cloudfront.net/como-fiz.html
+- 🔗 **Loja Online:** https://d248kl1fcf06mh.cloudfront.net/
+- 📄 **Documentação técnica:** https://d248kl1fcf06mh.cloudfront.net/como-fiz.html
 
-Esta aplicação está hospedada na **AWS**, utilizando o **Amazon S3 (privado com OAC) + Amazon CloudFront** para entrega global via HTTPS e back-end **100% Serverless orientado a eventos**, provisionado via **AWS Cloud Development Kit (AWS CDK)**.
+O PedalHub está hospedado na AWS, utilizando **Amazon S3 e Amazon CloudFront** para disponibilizar a aplicação via HTTPS. O back-end utiliza uma arquitetura **Serverless orientada a eventos**, com recursos provisionados por código através do AWS CDK.
 
 ---
 
-#  PedalHub — E-commerce Headless Serverless na AWS
-
 ## Objetivo
 
-O **PedalHub** é uma plataforma de e-commerce focada no nicho de ciclismo e mobilidade urbana, construída com arquitetura **Headless Commerce** e infraestrutura **Serverless** na AWS.
+O **PedalHub** é uma plataforma de e-commerce voltada para o segmento de ciclismo e mobilidade urbana, pensada e desenvolvida utilizando os conceitos de **Headless Commerce** e **Serverless** na AWS.
 
-O objetivo deste projeto é demonstrar, de ponta a ponta, como desacoplar completamente a camada de apresentação (front-end) das regras de negócio, autenticação e persistência de dados em nuvem, aplicando as boas práticas de engenharia de software e arquitetura cloud:
+O projeto tem como objetivo demonstrar a construção de uma aplicação completa em nuvem, separando a interface utilizada pelos clientes dos serviços responsáveis pela autenticação, processamento de pedidos e armazenamento de dados.
 
-- **Entrega segura e performática:** front-end estático armazenado em um bucket S3 100% privado (acessível apenas via **Origin Access Control**) e distribuído globalmente pelo **CloudFront**, que também atua como proxy HTTPS para `/api/*`.
-- **Autenticação gerenciada:** login e cadastro via **Amazon Cognito** com fluxo **OAuth 2.0 Authorization Code + PKCE** no navegador e validação de tokens **JWT** diretamente no API Gateway.
-- **Processamento assíncrono resiliente:** pedidos são recebidos pela API, depois são enfileirados no **Amazon SQS** e processados em segundo plano por uma função Lambda idempotente, com **Dead Letter Queue (DLQ)** monitorada pelo **CloudWatch Alarm** e alertas via **Amazon SNS**.
-- **Infraestrutura como Código (IaC):** todos os recursos AWS são versionados e replicáveis usando **AWS CDK (TypeScript)**.
+Para isso, adotei as seguintes soluções:
 
-## Tecnologias usadas neste projeto
+- **Hospedagem e distribuição:** front-end armazenado em um bucket S3 privado, acessível exclusivamente pelo CloudFront através do Origin Access Control (OAC). O CloudFront também encaminha as requisições da API (`/api/*`) para o API Gateway.
+- **Autenticação:** login e cadastro gerenciados pelo Amazon Cognito, utilizando OAuth 2.0 Authorization Code com PKCE e validação de tokens JWT pelo API Gateway.
+- **Processamento de pedidos:** as solicitações são recebidas pela API e enviadas para uma fila Amazon SQS. Uma função Lambda realiza o processamento em segundo plano, com mecanismos para evitar registros duplicados e tratar falhas por meio de uma Dead-Letter Queue (DLQ).
+- **Monitoramento:** Amazon CloudWatch acompanha os logs e as falhas de processamento, enquanto o Amazon SNS permite enviar notificações por e-mail.
+- **Infraestrutura como Código (IaC):** os recursos da AWS são definidos e provisionados utilizando AWS CDK com TypeScript, permitindo reproduzir e atualizar o ambiente por código.
+
+---
+
+## Tecnologias utilizadas
 
 ### Front-end
-- **TypeScript** 
-- **Vite** (build multi-página)
-- **Bootstrap 5** (via CDN) e CSS customizado
-- **OAuth 2.0 + PKCE** (integração com Amazon Cognito)
 
-### Back-end & Infraestrutura AWS (IaC)
-- **AWS CDK (TypeScript)** — provisionamento completo da stack
-- **Amazon S3 + Amazon CloudFront (OAC)** — hospedagem privada, CDN e proxy `/api/*`
-- **Amazon API Gateway (HTTP API)** — roteamento REST/HTTP e autorizador JWT
-- **AWS Lambda (Node.js 22.x / ARM64 Graviton)** — 5 funções serverless padronizadas
-- **Amazon Cognito** — User Pool, Managed Login e emissão de tokens JWT
-- **Amazon DynamoDB (On-Demand)** — tabelas `Products`, `Carts` e `Orders`
-- **Amazon SQS (Standard + DLQ)** — desacoplamento e resiliência no processamento de pedidos
-- **Amazon CloudWatch + Amazon SNS** — logs, alarme de falhas na DLQ e notificações por e-mail
+- **TypeScript** — linguagem utilizada no desenvolvimento da aplicação.
+- **Vite** — ferramenta de build e desenvolvimento, com suporte a múltiplas páginas.
+- **Bootstrap 5** — componentes de interface, complementados por CSS customizado.
+- **OAuth 2.0 + PKCE** — integração com o sistema de autenticação do Amazon Cognito.
 
-### CI
-- **GitHub Actions** — validação contínua de tipos e build (`.github/workflows/ci.yml`)
+### Back-end e infraestrutura AWS
+
+- **AWS CDK (TypeScript)** — provisionamento e gerenciamento da infraestrutura.
+- **Amazon S3 + Amazon CloudFront (OAC)** — hospedagem privada, distribuição de conteúdo e encaminhamento das requisições da API.
+- **Amazon API Gateway (HTTP API)** — gerenciamento das rotas da API e validação de tokens JWT.
+- **AWS Lambda (Node.js 22.x / ARM64 Graviton)** — execução das funções responsáveis pelas operações do back-end.
+- **Amazon Cognito** — gerenciamento de usuários, Managed Login e autenticação.
+- **Amazon DynamoDB (On-Demand)** — armazenamento dos produtos, carrinhos e pedidos.
+- **Amazon SQS (Standard + DLQ)** — processamento assíncrono e tratamento de falhas na fila de pedidos.
+- **Amazon CloudWatch + Amazon SNS** — monitoramento, logs, alarmes e notificações.
+
+### Integração contínua (CI)
+
+- **GitHub Actions** — validação automática da tipagem TypeScript e execução do build por meio do workflow `.github/workflows/ci.yml`.
+
+---
 
 ## Pré-requisitos
 
 Para executar o front-end localmente, você precisará de:
 
-- **Node.js 22.x** (ou superior) e **npm**
-- **Git**
+- **Node.js 22.x** e npm.
+- **Git** para clonar o repositório.
 
-Para implantar a infraestrutura na AWS, você precisará de:
+Para provisionar e publicar a infraestrutura na AWS, também será necessário:
 
-- Conta na **AWS** com credenciais configuradas (`aws configure`)
-- **AWS CLI v2** instalado
-- **AWS CDK** (`npx cdk --version`) com bootstrap realizado na conta/região (`npx cdk bootstrap`)
+- Uma conta AWS com credenciais configuradas e permissões suficientes para criar os recursos utilizados pelo projeto.
+- **AWS CLI v2** instalado e configurado.
+- **AWS CDK** disponível por meio do projeto (`npx cdk --version`).
+- Bootstrap do CDK realizado na conta e região utilizadas (`npx cdk bootstrap`).
 
-Por fim, verifique as versões instaladas:
+Para verificar as ferramentas instaladas, execute:
 
 ```bash
 node --version
@@ -161,7 +172,7 @@ pedal-hub-ecommerce/
 
 ## Etapa 2: Execução local do Front-end
 
-Nesta etapa, vamos configurar o ambiente local para rodar a interface do **PedalHub** conectada à API Gateway e ao Amazon Cognito provisionados na AWS.
+Nesta etapa, vamos preparar o ambiente local para executar o front-end do PedalHub, conectando-o à API e ao sistema de autenticação Amazon Cognito já provisionados na AWS.
 
 ### 2.1. Clonando o repositório e instalando dependências
 
@@ -237,63 +248,95 @@ O preview abrirá em **`http://localhost:4173`**.
 
 ## Etapa 3: Provisionamento e deploy na AWS
 
-Toda a infraestrutura do **PedalHub** é provisionada em código usando **AWS CDK (TypeScript)** no arquivo `backend/lib/backend-stack.ts`. Assim, é possível subir um ambiente completo na AWS sem precisa entrar no console.
+Toda a infraestrutura do **PedalHub** é definida e provisionada por código utilizando **AWS CDK (TypeScript)**, no arquivo `backend/lib/backend-stack.ts`.
+
+Isso permite criar e atualizar os recursos necessários para executar a aplicação diretamente pelo terminal, sem precisar configurar cada serviço manualmente pelo console da AWS. Além disso, manter a infraestrutura em código facilita a reprodução do ambiente e o gerenciamento das alterações.
 
 ### 3.1. Deploy do back-end com AWS CDK
 
-1. Acesse a pasta `backend/` e instale as dependências:
+Antes de publicar o back-end, é necessário preparar o ambiente e verificar se a infraestrutura está pronta para ser provisionada.
+
+**1. Instale as dependências**
+
+Acesse a pasta `backend/` e instale os pacotes necessários para executar o projeto:
 
 ```bash
 cd backend
 npm install
 ```
 
-2. Caso seja a primeira vez usando AWS CDK nessa conta/região, execute o *bootstrap* (cria os recursos auxiliares do CDK):
+**2. Prepare a conta AWS para utilizar o CDK**
+
+Se for a primeira vez utilizando o AWS CDK nessa conta e região, execute o comando de *bootstrap*:
 
 ```bash
 npx cdk bootstrap
 ```
 
-3. Valide a tipagem TypeScript e confira no `diff` exatamente quais recursos serão criados ou alterados na AWS antes de aplicar:
+Esse processo cria os recursos auxiliares utilizados pelo CDK durante o provisionamento da infraestrutura.
+
+**3. Valide o projeto e confira as alterações**
+
+Antes de executar o deploy, valide a tipagem do TypeScript e utilize o comando `cdk diff` para visualizar quais recursos serão criados, modificados ou removidos na AWS:
 
 ```bash
 npx tsc --noEmit
 npx cdk diff
 ```
 
-4. Execute o deploy da stack. Para ativar as notificações por e-mail do **Amazon SNS** quando alguma mensagem cair na **DLQ**, informe a variável `ALERT_EMAIL`:
+Essa verificação ajuda a identificar possíveis problemas antes de aplicar as alterações no ambiente.
+
+**4. Execute o deploy**
+
+Com as verificações concluídas, execute o deploy da infraestrutura:
 
 ```bash
 ALERT_EMAIL="seu-email@exemplo.com" npx cdk deploy
 ```
 
-Ao concluir o deploy, o CDK exibirá os **Outputs** da stack no terminal:
+A variável `ALERT_EMAIL` é opcional e permite informar um endereço de e-mail para receber notificações do Amazon SNS quando o alarme da fila de contingência (DLQ) for acionado.
+
+Ao finalizar, o AWS CDK exibirá no terminal os **Outputs** da stack. Esses valores são informações geradas durante o provisionamento e serão utilizados nas próximas etapas, principalmente na configuração do front-end.
 
 | Output | Utilidade |
 | :--- | :--- |
-| `CloudFrontUrl` | URL principal HTTPS da loja em produção |
-| `DistributionId` | ID da distribuição CloudFront (usado na invalidação de cache) |
-| `FrontendBucketName` | Nome do bucket S3 privado que hospeda o build do front-end |
-| `ApiBaseUrl` | Endpoint direto da HTTP API (usado em desenvolvimento local) |
-| `CognitoDomainUrl` / `CognitoClientId` | Configurações do Managed Login e OAuth 2.0 + PKCE para o `.env` |
-| `ProductsTableName` / `CartsTableName` / `OrdersTableName` | Nomes das três tabelas DynamoDB provisionadas |
-| `OrderQueueUrl` / `OrderDlqUrl` | URLs da fila SQS principal e da Dead Letter Queue |
-| `AlertsTopicArn` | ARN do tópico SNS conectado ao alarme da DLQ |
+| `CloudFrontUrl` | Endereço HTTPS principal da loja publicada. |
+| `DistributionId` | Identificador da distribuição CloudFront, necessário para atualizar o cache. |
+| `FrontendBucketName` | Nome do bucket S3 privado que armazena os arquivos do front-end. |
+| `ApiBaseUrl` | Endereço da HTTP API, utilizado no desenvolvimento local. |
+| `CognitoDomainUrl` / `CognitoClientId` | Informações necessárias para configurar o Managed Login e o OAuth 2.0 com PKCE no arquivo `.env`. |
+| `ProductsTableName` / `CartsTableName` / `OrdersTableName` | Nomes das três tabelas DynamoDB criadas pelo CDK. |
+| `OrderQueueUrl` / `OrderDlqUrl` | Endereços da fila principal de pedidos e da fila de contingência (DLQ). |
+| `AlertsTopicArn` | Identificador do tópico SNS utilizado pelo alarme da DLQ. |
 
-> **Carga inicial do catálogo:** Em um ambiente recém-provisionado, a tabela `PedalHub-Products` inicia vazia.Com isso, popule os itens do catálogo na tabela (via script de *seed* ou console do DynamoDB) utilizando `id` numérico como chave de partição antes de testar a vitrine.
+**Carga inicial do catálogo**
 
-### 3.2. Deploy do front-end no S3 e invalidação de cache no CloudFront
+Em um ambiente recém-criado, a tabela `PedalHub-Products` começa vazia. Por isso, antes de testar a vitrine, é necessário inserir os produtos do catálogo.
 
-Com o back-end publicado e o `.env` atualizado com os valores do Cognito, volte para a raiz do projeto para gerar e publicar o front-end.
+Essa carga inicial pode ser feita por meio de um script de *seed* ou diretamente pelo console do DynamoDB. Os registros devem utilizar o campo `id` numérico como chave de partição, conforme definido na estrutura da tabela.
 
-1. Valide os tipos e gere os arquivos estáticos otimizados em `dist/`:
+### 3.2. Deploy do front-end no S3 e atualização do cache do CloudFront
+
+Depois de publicar o back-end, é necessário configurar o arquivo `.env` com os valores gerados pelo Cognito e preparar a versão de produção do front-end.
+
+O processo consiste em gerar os arquivos estáticos da aplicação, enviá-los para o bucket S3 e atualizar o cache do CloudFront para disponibilizar a nova versão da loja.
+
+**1. Gere os arquivos de produção**
+
+Volte para a pasta raiz do projeto e execute a validação do TypeScript seguida da compilação:
 
 ```bash
 cd ..
 npx tsc --noEmit && npm run build
 ```
 
-2. Capture automaticamente o nome do bucket S3 e o ID da distribuição CloudFront a partir dos *Outputs* da stack:
+O comando `npm run build` gera a versão otimizada da aplicação dentro da pasta `dist/`. Esses são os arquivos que serão publicados na AWS.
+
+**2. Obtenha os dados da infraestrutura**
+
+Para evitar a necessidade de copiar manualmente os nomes dos recursos, utilizamos a AWS CLI para consultar os Outputs da stack criada anteriormente.
+
+Execute os comandos abaixo:
 
 ```bash
 BUCKET_NAME=$(aws cloudformation describe-stacks \
@@ -309,7 +352,11 @@ DIST_ID=$(aws cloudformation describe-stacks \
 echo "Bucket: $BUCKET_NAME | Distribution: $DIST_ID"
 ```
 
-3. Sincronize o build com o bucket S3 privado e invalide o cache na borda do CloudFront:
+O primeiro comando recupera o nome do bucket S3, enquanto o segundo obtém o identificador da distribuição CloudFront. Os valores são armazenados em variáveis para facilitar os próximos comandos.
+
+**3. Publique os arquivos e atualize o cache**
+
+Com os dados da infraestrutura disponíveis, envie os arquivos gerados para o S3 e solicite a invalidação do cache do CloudFront:
 
 ```bash
 aws s3 sync dist/ "s3://$BUCKET_NAME" --delete
@@ -319,64 +366,112 @@ aws cloudfront create-invalidation \
   --paths "/*"
 ```
 
-* **`--delete` no S3:** remove automaticamente os bundles `.js`/`.css` antigos gerados com hash pelo Vite, evitando acúmulo de arquivos obsoletos no bucket.
-* **Invalidação `/*` no CloudFront:** como o comportamento padrão usa `CACHING_OPTIMIZED`, invalidar o cache após o upload garante que os usuários recebam imediatamente o novo `index.html` e os novos assets em vez da versão em cache (a propagação costuma levar menos de 1 minuto).
+Esses comandos executam duas operações importantes:
+
+- **Sincronização do S3 (`--delete`):** envia os arquivos da pasta `dist/` para o bucket e remove arquivos antigos que não existem mais na versão atual. Isso evita o acúmulo de arquivos obsoletos, como bundles `.js` e `.css` gerados pelo Vite.
+- **Invalidação do CloudFront (`/*`):** solicita que o cache da distribuição seja atualizado. Isso evita que os usuários continuem recebendo arquivos da versão anterior da aplicação após uma publicação.
+
+Após a conclusão da invalidação e a propagação das alterações, a nova versão do PedalHub estará disponível pelo endereço HTTPS gerado pelo CloudFront.
 
 ---
 
 ## Etapa 4: Segurança, engenharia e contratos da API
 
-Nesta etapa, detalhamos como a aplicação se comunica com o back-end por meio da **HTTP API** e quais escolhas de engenharia foram feitas para que o sistema seja seguro, rápido e preparado para lidar com falhas sem prejudicar a experiência de compra.
+Nesta etapa, apresentamos como o front-end se comunica com o back-end por meio da **HTTP API**, além das decisões de arquitetura e segurança adotadas no desenvolvimento. O objetivo é garantir que os dados sejam tratados corretamente, que cada usuário tenha acesso apenas às suas próprias informações e que a aplicação consiga lidar com possíveis falhas durante o processamento.
 
 ### 4.1. Como a API funciona na prática
 
-Em produção, todas as chamadas passam primeiro pelo **Amazon CloudFront** (`https://d248kl1fcf06mh.cloudfront.net/api/...`) usando HTTPS. Como os dados de carrinho e pedidos mudam a todo instante, o cache fica desativado para essas rotas (`CACHING_DISABLED`) e o cabeçalho de autenticação (`Authorization`) é repassado diretamente para a API.
+Em produção, as requisições passam primeiro pelo **Amazon CloudFront**, utilizando HTTPS, por meio do endereço `https://d248kl1fcf06mh.cloudfront.net/api/...`.
+
+Como as informações de carrinhos e pedidos podem mudar frequentemente, o cache é desativado para essas rotas (`CACHING_DISABLED`). Dessa forma, as requisições chegam à API sem utilizar respostas antigas armazenadas no CloudFront. O cabeçalho de autenticação (`Authorization`) também é encaminhado para que o API Gateway possa validar os tokens dos usuários.
+
+A tabela abaixo apresenta as principais rotas disponíveis, suas permissões e as funções Lambda responsáveis pelo processamento.
 
 | Método | Rota | Acesso | Função responsável | O que ela faz |
 | :--- | :--- | :--- | :--- | :--- |
-| **GET** | `/api/products` | Público | `pedalhub-get-products` | Consulta o catálogo na tabela `PedalHub-Products` e devolve os produtos ordenados pelo ID (`200 OK`). |
-| **GET** | `/api/cart` | Autenticado (JWT) | `pedalhub-cart` | Busca o carrinho salvo do usuário logado na tabela `PedalHub-Carts` (`200 OK`). |
-| **PUT** | `/api/cart` | Autenticado (JWT) | `pedalhub-cart` | Valida e limpa os itens enviados (limite de 50 itens e quantidade entre 1 e 99) antes de salvar no carrinho (`200 OK` ou `400 Bad Request`). |
-| **DELETE** | `/api/cart` | Autenticado (JWT) | `pedalhub-cart` | Apaga o carrinho do usuário autenticado (`200 OK`). |
-| **POST** | `/api/orders` | Autenticado (JWT) | `pedalhub-create-order` | Valida o pedido, gera um código único (`orderId`) e envia a solicitação para a fila `pedalhub-order-queue` (`202 Accepted` ou `400 Bad Request`). |
-| **GET** | `/api/orders` | Autenticado (JWT) | `pedalhub-get-orders` | Lista os últimos 50 pedidos do usuário, do mais recente para o mais antigo (`200 OK`). |
+| **GET** | `/api/products` | Público | `pedalhub-get-products` | Consulta o catálogo na tabela `PedalHub-Products` e retorna os produtos ordenados pelo ID (`200 OK`). |
+| **GET** | `/api/cart` | Autenticado (JWT) | `pedalhub-cart` | Busca o carrinho do usuário autenticado na tabela `PedalHub-Carts` (`200 OK`). |
+| **PUT** | `/api/cart` | Autenticado (JWT) | `pedalhub-cart` | Valida os itens recebidos e atualiza o carrinho. São permitidos até 50 itens, com quantidades entre 1 e 99 (`200 OK` ou `400 Bad Request`). |
+| **DELETE** | `/api/cart` | Autenticado (JWT) | `pedalhub-cart` | Remove o carrinho do usuário autenticado (`200 OK`). |
+| **POST** | `/api/orders` | Autenticado (JWT) | `pedalhub-create-order` | Valida os dados do pedido, gera um identificador único (`orderId`) e envia a solicitação para a fila `pedalhub-order-queue` (`202 Accepted` ou `400 Bad Request`). |
+| **GET** | `/api/orders` | Autenticado (JWT) | `pedalhub-get-orders` | Consulta os últimos 50 pedidos do usuário, do mais recente para o mais antigo (`200 OK`). |
 
 ---
 
 ### 4.2. Decisões de arquitetura, segurança e resiliência
 
 #### Proteção da infraestrutura e controle de acesso (IAM)
-Para evitar exposições desnecessárias, o front-end não fica hospedado como um site público tradicional no S3. O bucket é totalmente fechado ao acesso externo, exige conexões criptografadas (HTTPS) e só pode ser lido pelo próprio CloudFront através do **Origin Access Control (OAC)**.
 
-No back-end, aplicamos o **princípio do menor privilégio**: nenhuma função Lambda tem acesso total ao banco de dados ou à fila. Cada uma recebeu permissão apenas para o mínimo necessário ao seu trabalho:
-- A função de produtos só pode **ler** a tabela de produtos.
-- A função de carrinho só **lê e escreve** na tabela de carrinhos.
-- A função de criação de pedidos apenas **envia mensagens** para a fila SQS, sem tocar no banco.
-- A função que processa os pedidos apenas **grava** na tabela de pedidos.
-- A função de histórico apenas **consulta** a tabela de pedidos e seu índice de busca.
+Uma das preocupações do projeto foi evitar que recursos internos da aplicação ficassem expostos diretamente na internet.
 
-Além disso, todas as cinco funções compartilham um padrão enxuto de computação: **Node.js 22.x** rodando em arquitetura **ARM64 (Graviton)**, com **512 MB** de memória e limite de **10 segundos** de execução. Essa padronização reduz custos na AWS e mantém o tempo de resposta rápido mesmo nas primeiras execuções (*cold starts*).
+No armazenamento do front-end, utilizamos um bucket S3 privado, sem acesso público. Os arquivos são disponibilizados exclusivamente pelo Amazon CloudFront, por meio do **Origin Access Control (OAC)**. Além disso, a comunicação com a aplicação utiliza HTTPS, protegendo os dados durante a transmissão.
+
+No back-end, adotei o princípio do menor privilégio. Isso significa que cada função Lambda recebe somente as permissões necessárias para executar sua tarefa, evitando acessos desnecessários a outros recursos da AWS.
+
+As permissões foram distribuídas da seguinte maneira:
+
+- **Produtos:** possui apenas permissão de leitura na tabela de produtos.
+- **Carrinho:** possui permissões de leitura e escrita na tabela de carrinhos.
+- **Criação de pedidos:** pode apenas enviar mensagens para a fila SQS.
+- **Processamento de pedidos:** possui permissão para gravar informações na tabela de pedidos.
+- **Histórico de pedidos:** pode consultar a tabela de pedidos e seu índice de busca.
+
+As cinco funções Lambda seguem uma configuração padronizada: **Node.js 22.x**, arquitetura **ARM64 (Graviton)**, memória de **512 MB** e tempo máximo de execução de **10 segundos**.
+
+Essa configuração busca manter um ambiente de execução consistente e aproveitar a relação entre custo e desempenho oferecida pela arquitetura ARM64 na AWS.
 
 #### Autenticação e isolamento entre usuários
-O fluxo de login usa **OAuth 2.0 com PKCE** integrado ao **Managed Login do Amazon Cognito**, o que dispensa guardar chaves secretas no navegador do usuário.
 
-Nas rotas privadas, o API Gateway valida o token JWT antes mesmo de acionar a Lambda. Para impedir que um usuário mal-intencionado tente acessar ou alterar o carrinho de outra pessoa trocando parâmetros na requisição (falha conhecida como IDOR), o código nunca confia em um ID enviado pelo front-end: o identificador do dono da conta (`sub`) é extraído diretamente de dentro do token validado.
+O sistema de login utiliza **OAuth 2.0 com PKCE**, integrado ao **Managed Login do Amazon Cognito**. Essa abordagem permite autenticar os usuários sem precisar armazenar um segredo de aplicação (Client Secret) no navegador.
 
-Também garantimos que respostas autenticadas nunca fiquem salvas em cache intermediário (`Cache-Control: no-store`) e que eventuais erros internos sejam registrados apenas nos logs do CloudWatch, devolvendo ao cliente apenas mensagens genéricas sem revelar nomes de tabelas ou detalhes internos da infraestrutura.
+Nas rotas privadas, o API Gateway valida o token JWT antes de encaminhar a requisição para a função Lambda. Assim, somente usuários autenticados conseguem acessar os recursos protegidos.
 
-#### Validação rigorosa de dados e proteção no navegador
-Nenhum dado enviado pelo cliente vai direto para o banco de dados. Tanto no carrinho quanto no fechamento de pedido, o back-end reconstrói os objetos aceitando apenas os campos esperados, conferindo tipos numéricos e respeitando limites de tamanho. Isso bloqueia tentativas de injeção de campos indevidos (*Mass Assignment*) e evita que mensagens corrompidas travem a fila de processamento (*Poison Pills*). Também isolamos a leitura do JSON para que erros de formatação devolvam `400 Bad Request` de forma limpa, sem gerar falhas internas (`500`).
+Também implementei um cuidado importante para impedir que um usuário acesse os dados de outra pessoa.
 
-No front-end, dois cuidados principais evitam falhas visuais e de segurança:
-- **Prevenção contra XSS:** Todo conteúdo dinâmico exibido na tela passa pela função `escapeHtml` (centralizada em `src/dom.ts`), impedindo a execução de scripts maliciosos.
-- **Controle de cliques rápidos:** Em `src/main.ts`, uma trava sequencial organiza a sincronização do carrinho para que vários cliques seguidos não disparem requisições fora de ordem que acabem sobrescrevendo o estado mais recente.
+Por exemplo, imagine que alguém tente alterar uma requisição para consultar o carrinho de outro usuário. Para evitar esse tipo de situação, conhecida como **IDOR (Insecure Direct Object Reference)**, o back-end não utiliza identificadores de usuário enviados pelo front-end. Em vez disso, identifica o proprietário dos dados por meio do campo `sub`, presente no token JWT validado pelo API Gateway.
 
-#### Tolerância a falhas e garantia contra pedidos duplicados
-Como o checkout funciona de forma assíncrona, a fila SQS foi configurada para lidar bem com imprevistos: o tempo de visibilidade é de **60 segundos** (seis vezes maior que o limite da Lambda consumidora) e cada mensagem pode ser tentada até **3 vezes**. Com o recurso de falha parcial de lote ativado, se 1 pedido der erro dentro de um pacote de 10, apenas aquele pedido volta para a fila, sem reprocessar os outros 9 que já deram certo.
+Além disso, as respostas que contêm informações privadas utilizam o cabeçalho `Cache-Control: no-store`, evitando que essas informações sejam armazenadas em cache pelo navegador ou por outros mecanismos intermediários.
 
-Como filas SQS padrão podem ocasionalmente entregar a mesma mensagem mais de uma vez, a função `pedalhub-process-order` usa uma trava condicional no DynamoDB (`attribute_not_exists(orderId)`). Se um pedido duplicado chegar, o banco recusa a segunda gravação e o código trata o aviso silenciosamente — evitando pedidos cobrados ou registrados em duplicidade.
+Em caso de erros internos, os detalhes técnicos são registrados no **Amazon CloudWatch**, enquanto o cliente recebe mensagens genéricas. Isso evita expor informações sobre tabelas, funções ou outros componentes internos da aplicação.
 
-Por fim, se uma mensagem continuar falhando após as 3 tentativas, ela não se perde: é enviada automaticamente para uma fila de contingência (**Dead-Letter Queue**) onde fica retida por 14 dias. Assim que isso acontece, um alarme no CloudWatch dispara uma notificação via **Amazon SNS** para alertar a equipe.
+#### Validação de dados e proteção no navegador
+
+Todas as informações recebidas do front-end passam por validações antes de serem armazenadas no banco de dados.
+
+No carrinho e na criação de pedidos, o back-end verifica os campos recebidos, seus tipos e os limites permitidos. Além disso, os objetos são reconstruídos utilizando apenas os campos esperados pela aplicação.
+
+Essa abordagem evita que usuários enviem propriedades não autorizadas para modificar informações indevidamente, um problema conhecido como **Mass Assignment**.
+
+Também tratei erros na leitura dos dados JSON. Caso uma requisição contenha um formato inválido, a API retorna `400 Bad Request`, em vez de gerar uma falha interna desnecessária (`500 Internal Server Error`).
+
+No front-end, adotei dois cuidados adicionais:
+
+- **Prevenção contra XSS:** os conteúdos dinâmicos exibidos na interface passam pela função `escapeHtml`, centralizada em `src/dom.ts`. Ela impede que conteúdos inseridos pelos usuários sejam interpretados como código HTML ou scripts maliciosos.
+- **Sincronização do carrinho:** em `src/main.ts`, utilizei uma trava sequencial para organizar as atualizações do carrinho. Isso evita que várias requisições disparadas por cliques rápidos sejam processadas fora de ordem e acabem sobrescrevendo informações mais recentes.
+
+#### Tolerância a falhas e prevenção de pedidos duplicados
+
+O processamento dos pedidos acontece de forma assíncrona, utilizando o **Amazon SQS**. Isso significa que, após a criação do pedido, a API pode responder sem precisar aguardar todo o processamento no back-end.
+
+Para lidar com possíveis falhas, configurei o tempo de visibilidade das mensagens em **60 segundos**, seis vezes maior que o tempo máximo de execução da Lambda consumidora (10 segundos). Cada mensagem também pode passar por até **3 tentativas de processamento**.
+
+Outro recurso que utilizei é o tratamento de falhas parciais de lote (*Partial Batch Response*). Com ele, quando uma mensagem apresenta erro durante o processamento de um lote de até 10 mensagens, somente aquela mensagem precisa ser enviada novamente para processamento. As demais, que foram concluídas com sucesso, não precisam ser repetidas.
+
+**Prevenção de pedidos duplicados**
+
+Como filas SQS padrão podem entregar a mesma mensagem mais de uma vez, precisamos evitar que um pedido seja registrado novamente.
+
+Para isso, a função `pedalhub-process-order` utiliza uma gravação condicional no DynamoDB (`attribute_not_exists(orderId)`). Essa condição permite registrar o pedido somente quando ele ainda não existe na tabela.
+
+Dessa forma, se a mesma mensagem chegar novamente, o DynamoDB impede uma segunda gravação, evitando registros duplicados.
+
+**Tratamento de falhas persistentes**
+
+Caso uma mensagem continue apresentando erros após as tentativas configuradas, ela é encaminhada automaticamente para uma fila de contingência chamada **Dead-Letter Queue (DLQ)**.
+
+Essa fila mantém as mensagens que não puderam ser processadas por até **14 dias**, permitindo uma análise posterior sem perder as informações.
+
+Por fim, configurei um alarme no **Amazon CloudWatch** para monitorar a fila de contingência. Quando uma mensagem chega à DLQ, o alarme pode acionar uma notificação por meio do **Amazon SNS**, permitindo que a equipe identifique e investigue o problema.
 
 
 ## Etapa 5: Estimativa de custos e FinOps

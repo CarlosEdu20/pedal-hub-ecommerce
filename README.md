@@ -509,7 +509,6 @@ Quatro decisões técnicas explicam a eficiência financeira do projeto:
 
 ### 5.4. Evidências da estimativa
 
-- **Relatório oficial exportado (PDF):** [`Calculadora de preços do PedalHub.pdf`](public/finops/Calculadora de preços do PedalHub.pdf)
 - **Link interativo da simulação:** [Abrir estimativa na AWS Pricing Calculator](https://calculator.aws/#/estimate?id=d6000857633cb13779cb84028ed3f0adff371559)
 
 *Observação: os valores refletem a simulação realizada em 04/12/2026 na região `us-east-1` e não incluem eventuais tributos aplicáveis. O valor final da fatura varia conforme o tráfego real em produção.*

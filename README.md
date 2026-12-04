@@ -85,18 +85,15 @@ aws --version
   - [2.3. Rodando em modo desenvolvimento e validação de build](#23-rodando-em-modo-desenvolvimento-e-validação-de-build)
 - [Etapa 3: Provisionamento e Deploy na AWS](#etapa-3-provisionamento-e-deploy-na-aws)
   - [3.1. Deploy do Back-end com AWS CDK](#31-deploy-do-back-end-com-aws-cdk)
-  - [3.2. Deploy do Front-end no S3 e Invalidação de Cache no CloudFront](#32-deploy-do-front-end-no-s3-e-invalidação-de-cache-no-cloudfront)
+  - [3.2. Deploy do Front-end no S3 e atualização do cache do CloudFront](#32-deploy-do-front-end-no-s3-e-atualização-do-cache-do-cloudfront)
 - [Etapa 4: Segurança, Engenharia e Contratos da API](#etapa-4-segurança-engenharia-e-contratos-da-api)
-  - [4.1. Rotas da HTTP API](#41-rotas-da-http-api)
-  - [4.2. Decisões de Segurança e Resiliência](#42-decisões-de-segurança-e-resiliência)
-- [Etapa 5: Testes Práticos e Evidências na AWS](#etapa-5-testes-práticos-e-evidências-na-aws)
-  - [5.1. Segurança de Infraestrutura (S3 Privado + Proteção JWT)](#51-segurança-de-infraestrutura-s3-privado--proteção-jwt)
-  - [5.2. Comportamento de Cache no CloudFront](#52-comportamento-de-cache-no-cloudfront)
-  - [5.3. Validação de Entrada e Hardening (HTTP 400)](#53-validação-de-entrada-e-hardening-http-400)
-  - [5.4. Resiliência Assíncrona (SQS → Retries → DLQ → CloudWatch → SNS)](#54-resiliência-assíncrona-sqs--retries--dlq--cloudwatch--sns)
-  - [5.5. Idempotência no Processamento de Pedidos](#55-idempotência-no-processamento-de-pedidos)
-- [Etapa 6: Estimativa de Custos (FinOps)](#etapa-6-estimativa-de-custos-finops)
-- [Evoluções Futuras e Conclusão](#evoluções-futuras-e-conclusão)
+  - [4.1. Como a API funciona na prática](#41-como-a-api-funciona-na-prática)
+  - [4.2. Decisões de arquitetura, segurança e resiliência](#42-decisões-de-arquitetura-segurança-e-resiliência)
+- [Etapa 5: Estimativa de custos e FinOps](#etapa-5-estimativa-de-custos-e-finops)
+  - [5.1. Cenário simulado](#51-cenário-simulado)
+  - [5.2. Resumo de custos por serviço](#52-resumo-de-custos-por-serviço)
+  - [5.3. Por que essa arquitetura custa tão pouco?](#53-por-que-essa-arquitetura-custa-tão-pouco)
+  - [5.4. Evidências da estimativa](#54-evidências-da-estimativa)
 
 ---
 
@@ -126,46 +123,44 @@ Nesta etapa está documentada a visão geral dos componentes provisionados na AW
 ```text
 pedal-hub-ecommerce/
 ├── .docs/
-│   ├── architecture.md            # Decisões arquiteturais e padrões de projeto
-│   ├── spec.md                    # Requisitos funcionais e regras de negócio
-│   └── arquitetura.png            # Diagrama da arquitetura AWS
+│   ├── architecture.md             # Decisões arquiteturais e padrões de projeto
+│   └── spec.md                     # Requisitos funcionais e regras de negócio
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                 # Pipeline de validação contínua (GitHub Actions)
+│       └── ci.yml                  # Pipeline de validação contínua (GitHub Actions)
 ├── backend/
-│   ├── bin/                       # Ponto de entrada da aplicação AWS CDK
+│   ├── bin/                        # Ponto de entrada da aplicação AWS CDK
 │   ├── lambda/
-│   │   ├── get-products.ts        # GET /api/products (catálogo público)
-│   │   ├── cart.ts                # GET/PUT/DELETE /api/cart (protegida por JWT)
-│   │   ├── create-order.ts        # POST /api/orders (enfileira no SQS)
-│   │   ├── process-order.ts       # Consumer SQS idempotente → DynamoDB
-│   │   └── get-orders.ts          # GET /api/orders (consulta via GSI)
+│   │   ├── get-products.ts         # GET /api/products (catálogo público)
+│   │   ├── cart.ts                 # GET/PUT/DELETE /api/cart (protegida por JWT)
+│   │   ├── create-order.ts         # POST /api/orders (enfileira no SQS)
+│   │   ├── process-order.ts        # Consumer SQS idempotente -> DynamoDB
+│   │   └── get-orders.ts           # GET /api/orders (consulta via GSI)
 │   ├── lib/
-│   │   └── backend-stack.ts       # Stack CDK completa (S3, CF, Cognito, API, Lambda, DDB, SQS, SNS)
-│   ├── cdk.json                   # Configuração do AWS CDK
-│   └── package.json               # Dependências do back-end e scripts CDK
+│   │   └── backend-stack.ts        # Stack CDK completa (S3, CF, Cognito, API, Lambda, DDB, SQS, SNS)
+│   ├── cdk.json                    # Configuração do AWS CDK
+│   └── package.json                # Dependências do back-end e scripts CDK
 ├── public/
-│   ├── images/
-│   │   ├── banners/               # Banners e identidade visual
-│   │   ├── icons/                 # favicon do site
-│   │   └── products/              # Imagens dos produtos em WebP
-│   ├── videos/
-│   │   └── apresentacao.mp4       # Vídeo da apresentação técnica
-│   └── favicon.svg                # Ícone da aplicação
+│   ├── architecture/                # Diagrama da arquitetura serverless na AWS
+│   ├── data/                       # Dados estáticos e catálogo base (JSON)
+│   ├── finops/                     # Estimativa oficial de custos da AWS (PDF)
+│   ├── images/                     # Imagens de produtos e assets otimizados (WebP)
+│   └── video/                      # Vídeo de demonstração do projeto
 ├── src/
-│   ├── api.ts                     # Cliente HTTP desacoplado (/api/*) e tratamento de erros
-│   ├── auth.ts                    # Fluxo OAuth 2.0 + PKCE com Amazon Cognito
-│   ├── dom.ts                     # Renderização segura do DOM (escapeHtml, cards, carrinho, pedidos)
-│   ├── main.ts                    # Orquestrador de estado, sincronização sequencial e eventos
-│   ├── style.css                  # Estilização customizada e variáveis CSS
-│   └── types.ts                   # Contratos e interfaces estritas (TypeScript)
-├── .env.example                   # Modelo de variáveis de ambiente do front-end
-├── como-fiz.html                  # Página técnica com vídeo e relatório do projeto
-├── index.html                     # Página principal da loja
-├── package.json                   # Dependências e scripts do front-end
-├── tsconfig.json                  # Configuração estrita do TypeScript
-├── vite.config.ts                 # Configuração multi-página do Vite
-└── README.md                      # Documentação principal do repositório
+│   ├── api.ts                      # Cliente HTTP para comunicação com a API
+│   ├── auth.ts                     # Fluxo de autenticação OAuth 2.0 + PKCE (Cognito)
+│   ├── dom.ts                      # Renderização de interface e sanitização(escapeHtml)
+│   ├── main.ts                     # Orquestração da loja, filtros e sincronização do carrinho
+│   ├── style.css                   # Estilização complementar ao Bootstrap 5
+│   ├── types.ts                    # Interfaces e contratos TypeScript
+│   └── vite-env.d.ts               # Tipagens de ambiente do Vite
+├── .env.example                    # Modelo das variáveis de ambiente necessárias
+├── .gitignore                      # Arquivos e diretórios ignorados pelo Git
+├── como-fiz.html                   # Relatório técnico interativo do desenvolvimento
+├── index.html                      # Página principal da loja
+├── package.json                    # Dependências do front-end e scripts Vite
+├── README.md                       # Documentação principal do repositório
+└── tsconfig.json                   # Configuração do compilador TypeScript
 ```
 
 ---

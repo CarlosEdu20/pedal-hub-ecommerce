@@ -5,18 +5,26 @@ import type { APIGatewayProxyResultV2 } from 'aws-lambda';
 const client = new DynamoDBClient({});
 const docClient = DynamoDBDocumentClient.from(client);
 
+const jsonResponse = (
+  statusCode: number,
+  body: unknown
+): APIGatewayProxyResultV2 => ({
+  statusCode,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
 export const handler = async (): Promise<APIGatewayProxyResultV2> => {
-    const tableName = process.env.PRODUCTS_TABLE_NAME;
+  const tableName = process.env.PRODUCTS_TABLE_NAME;
 
-    if (!tableName) {
-        return {
-            statusCode: 500,
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: 'PRODUCTS_TABLE_NAME não configurada.' }),
-        };
-    }
+  if (!tableName) {
+    console.error('Variável de ambiente PRODUCTS_TABLE_NAME não configurada.');
+    return jsonResponse(500, {
+      message: 'Erro interno ao buscar catálogo.',
+    });
+  }
 
-    try {
+  try {
     const result = await docClient.send(
       new ScanCommand({ TableName: tableName })
     );
@@ -25,17 +33,11 @@ export const handler = async (): Promise<APIGatewayProxyResultV2> => {
       (a, b) => Number(a.id ?? 0) - Number(b.id ?? 0)
     );
 
-    return {
-      statusCode: 200,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(products),
-    };
+    return jsonResponse(200, products);
   } catch (error) {
     console.error('Erro ao buscar produtos no DynamoDB:', error);
-    return {
-      statusCode: 500,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: 'Erro interno ao buscar catálogo.' }),
-    };
+    return jsonResponse(500, {
+      message: 'Erro interno ao buscar catálogo.',
+    });
   }
 };

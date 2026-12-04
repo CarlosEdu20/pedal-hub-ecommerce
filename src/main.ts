@@ -1,5 +1,14 @@
-import { ApiCartItem, CartItem, Order, Product } from './types';
-import { renderCart, renderProducts } from './dom';
+import type { ApiCartItem, CartItem, Product } from './types';
+import {
+  formatCurrency,
+  renderCart,
+  renderOrders,
+  renderOrdersError,
+  renderOrdersLoading,
+  renderProducts,
+  renderProductsError,
+} from './dom';
+
 import {
   clearCart,
   createOrder,
@@ -8,13 +17,14 @@ import {
   fetchProducts,
   saveCart,
 } from './api';
+
 import {
-  AuthUser,
   getAuthToken,
   getCurrentUser,
   handleAuthCallback,
   login,
   logout,
+  type AuthUser,
 } from './auth';
 
 // Tipagem leve para o bundle global do Bootstrap 5
@@ -71,28 +81,6 @@ const hideOffcanvas = (element: HTMLElement | null): void => {
   }
 };
 
-// Utilitários de formatação e segurança
-const formatCurrency = (value: number): string =>
-  value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-
-const formatOrderDate = (isoDate?: string): string => {
-  if (!isoDate) return 'Data indisponível';
-  const parsed = new Date(isoDate);
-  if (Number.isNaN(parsed.getTime())) return isoDate;
-  return parsed.toLocaleString('pt-BR', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-  });
-};
-
-const escapeHtml = (text: string): string =>
-  text
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"')
-    .replace(/'/g, "'");
-
 // 1. Estado da aplicação
 let allProducts: Product[] = [];
 let cart: CartItem[] = [];
@@ -100,12 +88,12 @@ let currentUser: AuthUser | null = null;
 let selectedCategory = 'all';
 let searchTerm = '';
 let isLoadingOrders = false;
+let isSyncingCart = false;
+let hasPendingCartSync = false;
 
 const PENDING_PRODUCT_KEY = 'pedalhub_pending_product_id';
 
-// Expressão regular para validação de e-mail
-const EMAIL_REGEX =
-  /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+const EMAIL_REGEX = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
 
 // 2. Autenticação e UI da Navbar
 const renderAuthUI = (): void => {
@@ -127,6 +115,17 @@ const renderAuthUI = (): void => {
   }
 };
 
+const handleExpiredSession = async (): Promise<boolean> => {
+  const token = await getAuthToken();
+  if (token) return false;
+
+  currentUser = null;
+  cart = [];
+  renderAuthUI();
+  renderCart(cart);
+  return true;
+};
+
 const setupAuthListeners = (): void => {
   const loginBtn = document.getElementById('btn-login');
   const logoutBtn = document.getElementById('btn-logout');
@@ -136,13 +135,14 @@ const setupAuthListeners = (): void => {
   });
 
   logoutBtn?.addEventListener('click', () => {
+    currentUser = null;
     cart = [];
     renderCart(cart);
     logout();
   });
 };
 
-// 3. Conversão e sincronização do carrinho com a API
+// 3. Conversão e sincronização sequencial do carrinho com a API
 const toApiCartItems = (items: CartItem[]): ApiCartItem[] =>
   items.map((item) => ({
     id: item.product.id,
@@ -171,25 +171,35 @@ const fromApiCartItems = (apiItems: ApiCartItem[]): CartItem[] =>
     };
   });
 
-const syncCartWithBackend = async (): Promise<void> => {
+const syncCartWithBackend = async (silent = false): Promise<void> => {
   if (!currentUser) return;
 
+  if (isSyncingCart) {
+    hasPendingCartSync = true;
+    return;
+  }
+
+  isSyncingCart = true;
+
   try {
-    if (cart.length === 0) {
-      await clearCart();
-    } else {
-      await saveCart(toApiCartItems(cart));
-    }
+    do {
+      hasPendingCartSync = false;
+      if (!currentUser) break;
+
+      if (cart.length === 0) {
+        await clearCart();
+      } else {
+        await saveCart(toApiCartItems(cart));
+      }
+    } while (hasPendingCartSync);
   } catch (error) {
     console.error('Erro ao sincronizar carrinho:', error);
-    const token = await getAuthToken();
-    if (!token) {
-      currentUser = null;
-      cart = [];
-      renderAuthUI();
-      renderCart(cart);
+    const expired = await handleExpiredSession();
+    if (expired && !silent) {
       alert('Sua sessão expirou. Faça login novamente para salvar seu carrinho.');
     }
+  } finally {
+    isSyncingCart = false;
   }
 };
 
@@ -206,6 +216,7 @@ const loadUserCart = async (): Promise<void> => {
     renderCart(cart);
   } catch (error) {
     console.error('Erro ao carregar carrinho do usuário:', error);
+    await handleExpiredSession();
     cart = [];
     renderCart(cart);
   }
@@ -244,7 +255,7 @@ const setupFilters = (): void => {
 
   categoryContainer?.addEventListener('click', (event) => {
     const target = (event.target as HTMLElement).closest('button');
-    if (!target || !target.dataset.category) return;
+    if (!target?.dataset.category) return;
 
     categoryContainer.querySelectorAll('button').forEach((btn) => {
       btn.classList.remove('active');
@@ -421,7 +432,7 @@ const setupCheckout = (): void => {
     try {
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.innerHTML = 'Processando pedido...';
+        submitBtn.textContent = 'Processando pedido...';
       }
 
       const orderResponse = await createOrder({
@@ -458,9 +469,10 @@ const setupCheckout = (): void => {
       emailInput?.classList.remove('is-invalid');
       cart = [];
       renderCart(cart);
-      void clearCart().catch(() => {});
+      void syncCartWithBackend(true);
     } catch (error) {
       console.error('Erro ao enviar pedido:', error);
+      await handleExpiredSession();
       alert(
         error instanceof Error
           ? error.message
@@ -476,163 +488,28 @@ const setupCheckout = (): void => {
 };
 
 // 8. Histórico de Pedidos (Meus Pedidos)
-const getStatusInfo = (
-  status?: string
-): { label: string; badgeClass: string; icon: string } => {
-  const normalized = (status ?? '').toUpperCase();
-  if (
-    normalized.includes('CONFIRM') ||
-    normalized.includes('PROCESSED') ||
-    normalized.includes('PAID')
-  ) {
-    return {
-      label: 'Confirmado',
-      badgeClass:
-        'bg-success bg-opacity-25 text-success border border-success border-opacity-50',
-      icon: 'bi-check-circle-fill',
-    };
-  }
-  if (normalized.includes('FAIL') || normalized.includes('CANCEL')) {
-    return {
-      label: 'Cancelado',
-      badgeClass:
-        'bg-danger bg-opacity-25 text-danger border border-danger border-opacity-50',
-      icon: 'bi-x-circle-fill',
-    };
-  }
-  return {
-    label: status || 'Em processamento',
-    badgeClass:
-      'bg-warning bg-opacity-25 text-warning border border-warning border-opacity-50',
-    icon: 'bi-clock-history',
-  };
-};
-
-const findProductImage = (productId: string, productName: string): string => {
-  const matched = allProducts.find(
-    (p) =>
-      String(p.id) === String(productId) ||
-      p.name.toLowerCase() === productName.toLowerCase()
-  );
-  return matched?.image ?? '';
-};
-
-const renderOrders = (orders: Order[]): void => {
-  const container = document.getElementById('orders-list');
-  if (!container) return;
-
-  if (orders.length === 0) {
-    container.innerHTML = `
-      <div class="text-center py-5 text-white-50">
-        <i class="bi bi-bag-x fs-1 d-block mb-2 text-warning opacity-75"></i>
-        <p class="mb-0 text-light">Você ainda não realizou nenhum pedido.</p>
-      </div>
-    `;
-    return;
-  }
-
-  container.innerHTML = orders
-    .map((order) => {
-      const statusInfo = getStatusInfo(order.status);
-
-      const itemsHtml = order.items
-        .map((item) => {
-          const imageUrl = findProductImage(item.productId, item.name);
-          const thumbHtml = imageUrl
-            ? `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(item.name)}"
-                class="rounded-3 flex-shrink-0 border border-secondary border-opacity-50 bg-white"
-                style="width: 56px; height: 56px; object-fit: cover;" loading="lazy">`
-            : `<div class="rounded-3 flex-shrink-0 border border-secondary border-opacity-50 d-flex align-items-center justify-content-center bg-secondary bg-opacity-25 text-warning"
-                style="width: 56px; height: 56px;">
-                <i class="bi bi-bicycle fs-4"></i>
-              </div>`;
-
-          return `
-            <li class="d-flex align-items-center justify-content-between gap-3 py-2 border-bottom border-secondary border-opacity-25">
-              <div class="d-flex align-items-center gap-3 min-w-0">
-                ${thumbHtml}
-                <div class="min-w-0">
-                  <div class="fw-semibold text-white text-truncate">${escapeHtml(item.name)}</div>
-                  <div class="small text-white-50">
-                    ${item.quantity}x • ${formatCurrency(item.price)} cada
-                  </div>
-                </div>
-              </div>
-              <span class="fw-semibold text-light text-nowrap">
-                ${formatCurrency(item.price * item.quantity)}
-              </span>
-            </li>
-          `;
-        })
-        .join('');
-
-      return `
-        <div class="card text-light border border-secondary border-opacity-50 rounded-4 mb-3 overflow-hidden" style="background-color: #1c2128;">
-          <div class="card-header border-bottom border-secondary border-opacity-25 d-flex flex-wrap justify-content-between align-items-center gap-2 py-3 px-3 px-sm-4" style="background-color: #222831;">
-            <div class="min-w-0">
-              <div class="small text-white-50">Protocolo</div>
-              <div class="fw-bold text-warning font-monospace small text-break">#${escapeHtml(order.orderId)}</div>
-            </div>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-              <span class="small text-white-50">
-                <i class="bi bi-calendar3 me-1"></i>${formatOrderDate(order.createdAt)}
-              </span>
-              <span class="badge rounded-pill px-3 py-2 d-inline-flex align-items-center gap-1 ${statusInfo.badgeClass}">
-                <i class="bi ${statusInfo.icon}"></i>
-                ${escapeHtml(statusInfo.label)}
-              </span>
-            </div>
-          </div>
-          <div class="card-body px-3 px-sm-4 py-3">
-            <ul class="list-unstyled mb-3">
-              ${itemsHtml || '<li class="small text-white-50">Sem itens detalhados.</li>'}
-            </ul>
-            <div class="d-flex justify-content-between align-items-center pt-1">
-              <span class="text-white-50 fw-semibold">Total do pedido</span>
-              <span class="fs-5 fw-bold text-warning">${formatCurrency(order.total)}</span>
-            </div>
-          </div>
-        </div>
-      `;
-    })
-    .join('');
-};
-
 const loadUserOrders = async (): Promise<void> => {
   if (isLoadingOrders) return;
 
-  const container = document.getElementById('orders-list');
   const refreshBtn = document.getElementById(
     'btn-refresh-orders'
   ) as HTMLButtonElement | null;
-  if (!container) return;
 
   isLoadingOrders = true;
   if (refreshBtn) refreshBtn.disabled = true;
-
-  container.innerHTML = `
-    <div class="text-center py-5 text-white-50">
-      <div class="spinner-border text-warning mb-2" role="status">
-        <span class="visually-hidden">Carregando...</span>
-      </div>
-      <p class="mb-0">Buscando seus pedidos...</p>
-    </div>
-  `;
+  renderOrdersLoading();
 
   try {
     const orders = await fetchOrders();
-    renderOrders(orders);
+    renderOrders(orders, allProducts);
   } catch (error) {
     console.error('Erro ao carregar pedidos:', error);
-    container.innerHTML = `
-      <div class="alert alert-danger mb-0" role="alert">
-        ${escapeHtml(
-          error instanceof Error
-            ? error.message
-            : 'Não foi possível carregar seu histórico de pedidos.'
-        )}
-      </div>
-    `;
+    await handleExpiredSession();
+    renderOrdersError(
+      error instanceof Error
+        ? error.message
+        : 'Não foi possível carregar seu histórico de pedidos.'
+    );
   } finally {
     isLoadingOrders = false;
     if (refreshBtn) refreshBtn.disabled = false;
@@ -694,15 +571,10 @@ const init = async (): Promise<void> => {
     }
   } catch (error) {
     console.error('Erro na inicialização do PedalHub:', error);
-    const productsGrid = document.getElementById('products-grid');
-    if (productsGrid && allProducts.length === 0) {
-      productsGrid.innerHTML = `
-        <div class="col-12">
-          <div class="alert alert-warning text-center mb-0" role="alert">
-            Não foi possível carregar o catálogo agora. Recarregue a página em instantes.
-          </div>
-        </div>
-      `;
+    if (allProducts.length === 0) {
+      renderProductsError(
+        'Não foi possível carregar o catálogo agora. Recarregue a página em instantes.'
+      );
     }
   }
 };

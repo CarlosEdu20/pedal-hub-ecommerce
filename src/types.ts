@@ -29,19 +29,6 @@ export interface CartResponse {
   message?: string;
 }
 
-export interface OrderItemPayload {
-  productId: string;
-  name: string;
-  price: number;
-  quantity: number;
-}
-
-export interface CreateOrderRequest {
-  customerName?: string;
-  customerEmail?: string;
-  items: OrderItemPayload[];
-}
-
 export interface CreateOrderResponse {
   message: string;
   orderId: string;
@@ -55,6 +42,12 @@ export interface OrderItem {
   name: string;
   price: number;
   quantity: number;
+}
+
+export interface CreateOrderRequest {
+  customerName?: string;
+  customerEmail?: string;
+  items: OrderItem[];
 }
 
 export interface Order {

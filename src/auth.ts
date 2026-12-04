@@ -1,5 +1,12 @@
-const COGNITO_DOMAIN = import.meta.env.VITE_COGNITO_DOMAIN as string;
-const CLIENT_ID = import.meta.env.VITE_COGNITO_CLIENT_ID as string;
+const COGNITO_DOMAIN = (
+  (import.meta.env.VITE_COGNITO_DOMAIN as string | undefined) ?? ''
+)
+  .trim()
+  .replace(/\/+$/, '');
+
+const CLIENT_ID = (
+  (import.meta.env.VITE_COGNITO_CLIENT_ID as string | undefined) ?? ''
+).trim();
 
 const TOKENS_KEY = 'pedalhub_auth_tokens';
 const VERIFIER_KEY = 'pedalhub_pkce_verifier';
@@ -12,10 +19,27 @@ interface StoredTokens {
   expiresAt: number;
 }
 
+interface TokenEndpointResponse {
+  id_token: string;
+  access_token: string;
+  refresh_token?: string;
+  expires_in: number;
+}
+
 export interface AuthUser {
   sub: string;
   email: string;
   name?: string;
+}
+
+let refreshPromise: Promise<StoredTokens | null> | null = null;
+
+function assertAuthConfig(): void {
+  if (!COGNITO_DOMAIN || !CLIENT_ID) {
+    throw new Error(
+      'Configuração do Cognito ausente. Verifique VITE_COGNITO_DOMAIN e VITE_COGNITO_CLIENT_ID.'
+    );
+  }
 }
 
 function getRedirectUri(): string {
@@ -44,9 +68,15 @@ async function generateCodeChallenge(verifier: string): Promise<string> {
 
 function decodeJwtPayload(token: string): Record<string, unknown> | null {
   try {
-    const base64Url = token.split('.')[1];
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-    const binary = atob(base64);
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(
+      base64.length + ((4 - (base64.length % 4)) % 4),
+      '='
+    );
+    const binary = atob(padded);
     const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
     const json = new TextDecoder().decode(bytes);
     return JSON.parse(json) as Record<string, unknown>;
@@ -58,8 +88,26 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
 function getStoredTokens(): StoredTokens | null {
   const raw = localStorage.getItem(TOKENS_KEY);
   if (!raw) return null;
+
   try {
-    return JSON.parse(raw) as StoredTokens;
+    const parsed = JSON.parse(raw) as Partial<StoredTokens>;
+    if (
+      typeof parsed.idToken !== 'string' ||
+      typeof parsed.accessToken !== 'string' ||
+      typeof parsed.expiresAt !== 'number'
+    ) {
+      return null;
+    }
+
+    return {
+      idToken: parsed.idToken,
+      accessToken: parsed.accessToken,
+      refreshToken:
+        typeof parsed.refreshToken === 'string'
+          ? parsed.refreshToken
+          : undefined,
+      expiresAt: parsed.expiresAt,
+    };
   } catch {
     return null;
   }
@@ -75,8 +123,10 @@ export function clearLocalSession(): void {
   sessionStorage.removeItem(STATE_KEY);
 }
 
-/** Redireciona para o Managed Login do Cognito com PKCE */
+// Redireciona para o Managed Login do Cognito com PKCE
 export async function login(): Promise<void> {
+  assertAuthConfig();
+
   const verifier = generateRandomString(32);
   const state = generateRandomString(16);
   const challenge = await generateCodeChallenge(verifier);
@@ -98,7 +148,7 @@ export async function login(): Promise<void> {
   window.location.href = `${COGNITO_DOMAIN}/oauth2/authorize?${params.toString()}`;
 }
 
-/** Processa o retorno ?code=... do Cognito e troca por tokens JWT */
+// Processa o retorno ?code=... do Cognito e troca por tokens JWT
 export async function handleAuthCallback(): Promise<boolean> {
   const url = new URL(window.location.href);
   const code = url.searchParams.get('code');
@@ -106,12 +156,18 @@ export async function handleAuthCallback(): Promise<boolean> {
   const error = url.searchParams.get('error');
 
   if (error) {
-    console.error('Erro no retorno do Cognito:', error, url.searchParams.get('error_description'));
+    console.error(
+      'Erro no retorno do Cognito:',
+      error,
+      url.searchParams.get('error_description')
+    );
     window.history.replaceState({}, document.title, url.pathname);
     return false;
   }
 
   if (!code) return false;
+
+  assertAuthConfig();
 
   const expectedState = sessionStorage.getItem(STATE_KEY);
   const verifier = sessionStorage.getItem(VERIFIER_KEY);
@@ -120,7 +176,7 @@ export async function handleAuthCallback(): Promise<boolean> {
   sessionStorage.removeItem(VERIFIER_KEY);
   window.history.replaceState({}, document.title, url.pathname);
 
-  if (!verifier || (expectedState && state !== expectedState)) {
+  if (!verifier || !expectedState || !state || state !== expectedState) {
     console.error('Validação de estado/PKCE falhou.');
     return false;
   }
@@ -144,12 +200,7 @@ export async function handleAuthCallback(): Promise<boolean> {
     return false;
   }
 
-  const data = (await response.json()) as {
-    id_token: string;
-    access_token: string;
-    refresh_token?: string;
-    expires_in: number;
-  };
+  const data = (await response.json()) as TokenEndpointResponse;
 
   saveTokens({
     idToken: data.id_token,
@@ -161,43 +212,56 @@ export async function handleAuthCallback(): Promise<boolean> {
   return true;
 }
 
-/** Renova os tokens usando refresh_token quando próximo de expirar */
-async function refreshSession(refreshToken: string): Promise<StoredTokens | null> {
-  const body = new URLSearchParams({
-    grant_type: 'refresh_token',
-    client_id: CLIENT_ID,
-    refresh_token: refreshToken,
-  });
+// Renova os tokens usando refresh_token quando próximo de expirar
+async function refreshSession(
+  refreshToken: string
+): Promise<StoredTokens | null> {
+  if (refreshPromise) return refreshPromise;
 
-  const response = await fetch(`${COGNITO_DOMAIN}/oauth2/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
+  refreshPromise = (async () => {
+    try {
+      assertAuthConfig();
 
-  if (!response.ok) {
-    clearLocalSession();
-    return null;
-  }
+      const body = new URLSearchParams({
+        grant_type: 'refresh_token',
+        client_id: CLIENT_ID,
+        refresh_token: refreshToken,
+      });
 
-  const data = (await response.json()) as {
-    id_token: string;
-    access_token: string;
-    expires_in: number;
-  };
+      const response = await fetch(`${COGNITO_DOMAIN}/oauth2/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+      });
 
-  const updated: StoredTokens = {
-    idToken: data.id_token,
-    accessToken: data.access_token,
-    refreshToken,
-    expiresAt: Date.now() + data.expires_in * 1000,
-  };
+      if (!response.ok) {
+        clearLocalSession();
+        return null;
+      }
 
-  saveTokens(updated);
-  return updated;
+      const data = (await response.json()) as TokenEndpointResponse;
+
+      const updated: StoredTokens = {
+        idToken: data.id_token,
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token ?? refreshToken,
+        expiresAt: Date.now() + data.expires_in * 1000,
+      };
+
+      saveTokens(updated);
+      return updated;
+    } catch (error) {
+      console.error('Erro de rede ao renovar sessão:', error);
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
 }
 
-/** Retorna um JWT válido para enviar no header Authorization */
+// Retorna um JWT válido para enviar no header Authorization
 export async function getAuthToken(): Promise<string | null> {
   const tokens = getStoredTokens();
   if (!tokens) return null;
@@ -215,7 +279,7 @@ export async function getAuthToken(): Promise<string | null> {
   return tokens.idToken;
 }
 
-/** Retorna os dados do usuário logado a partir do ID Token */
+// Retorna os dados do usuário logado a partir do ID Token
 export function getCurrentUser(): AuthUser | null {
   const tokens = getStoredTokens();
   if (!tokens) return null;
@@ -230,9 +294,11 @@ export function getCurrentUser(): AuthUser | null {
   };
 }
 
-/** Encerra a sessão local e no Cognito */
+// Encerra a sessão local e no Cognito
 export function logout(): void {
   clearLocalSession();
+
+  if (!COGNITO_DOMAIN || !CLIENT_ID) return;
 
   const params = new URLSearchParams({
     client_id: CLIENT_ID,

@@ -1,9 +1,27 @@
+# Dependências
 node_modules/
-.env
+
+# Build e cache (Vite / TypeScript)
 dist/
 build/
-.DS_Store
-*.log
+.vite/
+*.tsbuildinfo
+coverage/
 
+# AWS CDK
+cdk.out/
+.cdk.staging/
+
+# Variáveis de ambiente (mantém apenas o .env.example)
 .env
-backend/.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Sistema operacional e arquivos temporários
+.DS_Store
+Thumbs.db
+*.swp

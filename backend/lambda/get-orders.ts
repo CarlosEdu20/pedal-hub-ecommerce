@@ -8,12 +8,17 @@ import type {
 const client = new DynamoDBClient({});
 const docClient = DynamoDBDocumentClient.from(client);
 
+const MAX_ORDERS_RETURNED = 50;
+
 const jsonResponse = (
   statusCode: number,
   body: Record<string, unknown>
 ): APIGatewayProxyResultV2 => ({
   statusCode,
-  headers: { 'Content-Type': 'application/json' },
+  headers: {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+  },
   body: JSON.stringify(body),
 });
 
@@ -25,8 +30,9 @@ export const handler = async (
     process.env.ORDERS_USER_INDEX_NAME || 'userId-createdAt-index';
 
   if (!tableName) {
+    console.error('Variável de ambiente ORDERS_TABLE_NAME não configurada.');
     return jsonResponse(500, {
-      message: 'ORDERS_TABLE_NAME não configurada.',
+      message: 'Erro interno ao consultar seus pedidos.',
     });
   }
 
@@ -46,6 +52,7 @@ export const handler = async (
           ':userId': userId,
         },
         ScanIndexForward: false,
+        Limit: MAX_ORDERS_RETURNED,
       })
     );
 

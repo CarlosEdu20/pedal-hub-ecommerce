@@ -1,22 +1,27 @@
-import * as sns from 'aws-cdk-lib/aws-sns';
-import * as snsSubscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
-import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
-import * as cwActions from 'aws-cdk-lib/aws-cloudwatch-actions';
+import * as path from 'path';
 import * as cdk from 'aws-cdk-lib/core';
-import { Construct } from 'constructs';
 import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
-import * as s3 from 'aws-cdk-lib/aws-s3';
+import { HttpUserPoolAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
+import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
+import * as cwActions from 'aws-cdk-lib/aws-cloudwatch-actions';
+import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
-import {NodejsFunction} from 'aws-cdk-lib/aws-lambda-nodejs';
-import * as path from 'path';
-import * as sqs from 'aws-cdk-lib/aws-sqs';
 import * as lambdaEventSources from 'aws-cdk-lib/aws-lambda-event-sources';
-import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
-import * as cognito from 'aws-cdk-lib/aws-cognito';
-import { HttpUserPoolAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
+import {
+  NodejsFunction,
+  type NodejsFunctionProps,
+} from 'aws-cdk-lib/aws-lambda-nodejs';
+import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as sns from 'aws-cdk-lib/aws-sns';
+import * as snsSubscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
+import * as sqs from 'aws-cdk-lib/aws-sqs';
+import { Construct } from 'constructs';
+
+const ORDERS_USER_INDEX_NAME = 'userId-createdAt-index';
 
 export class BackendStack extends cdk.Stack {
   public readonly httpApi: apigwv2.HttpApi;
@@ -24,16 +29,23 @@ export class BackendStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
 
+    const commonLambdaProps: Pick<
+      NodejsFunctionProps,
+      'handler' | 'runtime' | 'architecture' | 'memorySize' | 'timeout'
+    > = {
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_22_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 512,
+      timeout: cdk.Duration.seconds(10),
+    };
 
-    // 1. API Gateway (HTTP API) 
+    // 1. API Gateway (HTTP API)
     this.httpApi = new apigwv2.HttpApi(this, 'PedalHubHttpApi', {
       apiName: 'pedalhub-http-api',
       description: 'HTTP API Serverless do e-commerce PedalHub',
       corsPreflight: {
-        allowOrigins: [
-          'http://localhost:5173',
-          'http://localhost:4173',
-        ],
+        allowOrigins: ['http://localhost:5173', 'http://localhost:4173'],
         allowMethods: [
           apigwv2.CorsHttpMethod.GET,
           apigwv2.CorsHttpMethod.POST,
@@ -46,7 +58,7 @@ export class BackendStack extends cdk.Stack {
       },
     });
 
-    // 2. Bucket S3 Privado para o front-end
+    // 2. Bucket S3 privado para o front-end
     const frontendBucket = new s3.Bucket(this, 'FrontendBucket', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       encryption: s3.BucketEncryption.S3_MANAGED,
@@ -93,6 +105,7 @@ export class BackendStack extends cdk.Stack {
       }
     );
 
+    // 4. Amazon Cognito (User Pool + Managed Login + App Client SPA com PKCE)
     const userPool = new cognito.UserPool(this, 'PedalHubUserPool', {
       userPoolName: 'pedalhub-users',
       selfSignUpEnabled: true,
@@ -113,7 +126,6 @@ export class BackendStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
-    // Domínio com Managed Login (mesmo padrão da tela do seu colega)
     const userPoolDomain = userPool.addDomain('PedalHubCognitoDomain', {
       cognitoDomain: {
         domainPrefix: `pedalhub-${this.account}`,
@@ -121,7 +133,15 @@ export class BackendStack extends cdk.Stack {
       managedLoginVersion: cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN,
     });
 
-    // App Client público (SPA + OAuth 2.0 Authorization Code + PKCE)
+    const appUrls = [
+      'http://localhost:5173',
+      'http://localhost:5173/',
+      'http://localhost:4173',
+      'http://localhost:4173/',
+      `https://${distribution.distributionDomainName}`,
+      `https://${distribution.distributionDomainName}/`,
+    ];
+
     const userPoolClient = userPool.addClient('PedalHubWebClient', {
       userPoolClientName: 'pedalhub-web-client',
       generateSecret: false,
@@ -137,22 +157,8 @@ export class BackendStack extends cdk.Stack {
           cognito.OAuthScope.EMAIL,
           cognito.OAuthScope.PROFILE,
         ],
-        callbackUrls: [
-          'http://localhost:5173',
-          'http://localhost:5173/',
-          'http://localhost:4173',
-          'http://localhost:4173/',
-          `https://${distribution.distributionDomainName}`,
-          `https://${distribution.distributionDomainName}/`,
-        ],
-        logoutUrls: [
-          'http://localhost:5173',
-          'http://localhost:5173/',
-          'http://localhost:4173',
-          'http://localhost:4173/',
-          `https://${distribution.distributionDomainName}`,
-          `https://${distribution.distributionDomainName}/`,
-        ],
+        callbackUrls: appUrls,
+        logoutUrls: appUrls,
       },
     });
 
@@ -164,7 +170,7 @@ export class BackendStack extends cdk.Stack {
       }
     );
 
-    // 4. DynamoDB para produtos
+    // 5. Catálogo de produtos (DynamoDB + Lambda pública)
     const productsTable = new dynamodb.Table(this, 'ProductsTable', {
       tableName: 'PedalHub-Products',
       partitionKey: {
@@ -175,33 +181,27 @@ export class BackendStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
-    // 5. Lambda para buscar produtos
     const getProductsFn = new NodejsFunction(this, 'GetProductsFn', {
+      ...commonLambdaProps,
       functionName: 'pedalhub-get-products',
       entry: path.join(__dirname, '../lambda/get-products.ts'),
-      handler: 'handler',
-      runtime: lambda.Runtime.NODEJS_22_X,
-      architecture: lambda.Architecture.ARM_64,
-      memorySize: 512,
-      timeout: cdk.Duration.seconds(10),
       environment: {
         PRODUCTS_TABLE_NAME: productsTable.tableName,
       },
     });
-    this.httpApi.addRoutes({
-  path: '/api/products',
-  methods: [apigwv2.HttpMethod.GET],
-  integration: new HttpLambdaIntegration(
-    'GetProductsIntegration',
-    getProductsFn
-  ),
-});
 
-    // menor privilégio: apenas leitura na tabela de produtos
     productsTable.grantReadData(getProductsFn);
 
-    
+    this.httpApi.addRoutes({
+      path: '/api/products',
+      methods: [apigwv2.HttpMethod.GET],
+      integration: new HttpLambdaIntegration(
+        'GetProductsIntegration',
+        getProductsFn
+      ),
+    });
 
+    // 6. Carrinho isolado por usuário (DynamoDB + Lambda protegida por JWT)
     const cartsTable = new dynamodb.Table(this, 'CartsTable', {
       tableName: 'PedalHub-Carts',
       partitionKey: {
@@ -212,15 +212,10 @@ export class BackendStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
-    // Lambda — Cart (GET, PUT e DELETE /api/cart)
     const cartFn = new NodejsFunction(this, 'CartFn', {
+      ...commonLambdaProps,
       functionName: 'pedalhub-cart',
       entry: path.join(__dirname, '../lambda/cart.ts'),
-      handler: 'handler',
-      runtime: lambda.Runtime.NODEJS_22_X,
-      architecture: lambda.Architecture.ARM_64,
-      memorySize: 512,
-      timeout: cdk.Duration.seconds(10),
       environment: {
         CARTS_TABLE_NAME: cartsTable.tableName,
       },
@@ -239,15 +234,13 @@ export class BackendStack extends cdk.Stack {
       authorizer: cognitoAuthorizer,
     });
 
-
-
-    // SQS — Dead Letter Queue (DLQ) para pedidos com falha após 3 tentativas
+    // 7. Processamento assíncrono e histórico de pedidos (SQS + DLQ + DynamoDB)
     const orderDlq = new sqs.Queue(this, 'OrderDLQ', {
       queueName: 'pedalhub-order-dlq',
       retentionPeriod: cdk.Duration.days(14),
     });
 
-    // SQS — Fila principal de pedidos (visibilityTimeout >= 6x timeout da ProcessOrder)
+    // visibilityTimeout >= 6x timeout da ProcessOrderFn
     const orderQueue = new sqs.Queue(this, 'OrderQueue', {
       queueName: 'pedalhub-order-queue',
       visibilityTimeout: cdk.Duration.seconds(60),
@@ -257,35 +250,6 @@ export class BackendStack extends cdk.Stack {
       },
     });
 
-    // Lambda — CreateOrder (valida payload e publica na OrderQueue)
-    const createOrderFn = new NodejsFunction(this, 'CreateOrderFn', {
-      functionName: 'pedalhub-create-order',
-      entry: path.join(__dirname, '../lambda/create-order.ts'),
-      handler: 'handler',
-      runtime: lambda.Runtime.NODEJS_22_X,
-      architecture: lambda.Architecture.ARM_64,
-      memorySize: 512,
-      timeout: cdk.Duration.seconds(10),
-      environment: {
-        ORDER_QUEUE_URL: orderQueue.queueUrl,
-      },
-    });
-
-    // Menor privilégio: apenas permissão de envio para a OrderQueue
-    orderQueue.grantSendMessages(createOrderFn);
-
-    // Rota POST /api/orders no HTTP API Gateway
-    this.httpApi.addRoutes({
-      path: '/api/orders',
-      methods: [apigwv2.HttpMethod.POST],
-      integration: new HttpLambdaIntegration(
-        'CreateOrderIntegration',
-        createOrderFn
-      ),
-      authorizer: cognitoAuthorizer,
-    });
-
-    // DynamoDB — Tabela de Pedidos (On-Demand)
     const ordersTable = new dynamodb.Table(this, 'OrdersTable', {
       tableName: 'PedalHub-Orders',
       partitionKey: {
@@ -297,7 +261,7 @@ export class BackendStack extends cdk.Stack {
     });
 
     ordersTable.addGlobalSecondaryIndex({
-      indexName: 'userId-createdAt-index',
+      indexName: ORDERS_USER_INDEX_NAME,
       partitionKey: {
         name: 'userId',
         type: dynamodb.AttributeType.STRING,
@@ -308,51 +272,39 @@ export class BackendStack extends cdk.Stack {
       },
     });
 
-
-
-    // Lambda — ProcessOrder (consome a OrderQueue e grava na tabela Orders)
-    const processOrderFn = new NodejsFunction(this, 'ProcessOrderFn', {
-      functionName: 'pedalhub-process-order',
-      entry: path.join(__dirname, '../lambda/process-order.ts'),
-      handler: 'handler',
-      runtime: lambda.Runtime.NODEJS_22_X,
-      architecture: lambda.Architecture.ARM_64,
-      memorySize: 512,
-      timeout: cdk.Duration.seconds(10),
+    const createOrderFn = new NodejsFunction(this, 'CreateOrderFn', {
+      ...commonLambdaProps,
+      functionName: 'pedalhub-create-order',
+      entry: path.join(__dirname, '../lambda/create-order.ts'),
       environment: {
-        ORDERS_TABLE_NAME: ordersTable.tableName,
+        ORDER_QUEUE_URL: orderQueue.queueUrl,
       },
     });
 
-    cartsTable.grantReadWriteData(processOrderFn);
-
-    // Menor privilégio: apenas escrita na tabela Orders
-    ordersTable.grantWriteData(processOrderFn);
-
-
-    const getOrdersLambda = new NodejsFunction(this, 'GetOrdersFunction', {
-      runtime: lambda.Runtime.NODEJS_20_X,
-      entry: path.join(__dirname, '../lambda/get-orders.ts'),
-      handler: 'handler',
-      environment: {
-        ORDERS_TABLE_NAME: ordersTable.tableName,
-        ORDERS_USER_INDEX_NAME: 'userId-createdAt-index',
-      },
-    });
-
-    ordersTable.grantReadData(getOrdersLambda);
+    orderQueue.grantSendMessages(createOrderFn);
 
     this.httpApi.addRoutes({
       path: '/api/orders',
-      methods: [apigwv2.HttpMethod.GET],
+      methods: [apigwv2.HttpMethod.POST],
       integration: new HttpLambdaIntegration(
-        'GetOrdersIntegration',
-        getOrdersLambda
+        'CreateOrderIntegration',
+        createOrderFn
       ),
       authorizer: cognitoAuthorizer,
     });
 
-    // Trigger SQS -> Lambda com suporte a falhas parciais de lote
+    const processOrderFn = new NodejsFunction(this, 'ProcessOrderFn', {
+      ...commonLambdaProps,
+      functionName: 'pedalhub-process-order',
+      entry: path.join(__dirname, '../lambda/process-order.ts'),
+      environment: {
+        ORDERS_TABLE_NAME: ordersTable.tableName,
+      },
+    });
+
+    // Menor privilégio: apenas escrita na tabela de Orders
+    ordersTable.grantWriteData(processOrderFn);
+
     processOrderFn.addEventSource(
       new lambdaEventSources.SqsEventSource(orderQueue, {
         batchSize: 10,
@@ -360,21 +312,41 @@ export class BackendStack extends cdk.Stack {
       })
     );
 
-    // SNS — Tópico de alertas operacionais
+    const getOrdersFn = new NodejsFunction(this, 'GetOrdersFunction', {
+      ...commonLambdaProps,
+      functionName: 'pedalhub-get-orders',
+      entry: path.join(__dirname, '../lambda/get-orders.ts'),
+      environment: {
+        ORDERS_TABLE_NAME: ordersTable.tableName,
+        ORDERS_USER_INDEX_NAME,
+      },
+    });
+
+    ordersTable.grantReadData(getOrdersFn);
+
+    this.httpApi.addRoutes({
+      path: '/api/orders',
+      methods: [apigwv2.HttpMethod.GET],
+      integration: new HttpLambdaIntegration(
+        'GetOrdersIntegration',
+        getOrdersFn
+      ),
+      authorizer: cognitoAuthorizer,
+    });
+
+    // 8. Observabilidade e alertas operacionais (SNS + CloudWatch Alarm na DLQ)
     const alertsTopic = new sns.Topic(this, 'AlertsTopic', {
       topicName: 'pedalhub-alerts-topic',
       displayName: 'PedalHub Alerts',
     });
 
-    // Subscrição de e-mail via variável de ambiente 
-    const alertEmail = process.env.ALERT_EMAIL;
+    const alertEmail = process.env.ALERT_EMAIL?.trim();
     if (alertEmail) {
       alertsTopic.addSubscription(
         new snsSubscriptions.EmailSubscription(alertEmail)
       );
     }
 
-    // CloudWatch Alarm — Dispara quando existir pelo menos 1 mensagem visível na DLQ
     const dlqAlarm = new cloudwatch.Alarm(this, 'OrderDlqAlarm', {
       alarmName: 'pedalhub-order-dlq-not-empty',
       alarmDescription:
@@ -392,10 +364,8 @@ export class BackendStack extends cdk.Stack {
 
     dlqAlarm.addAlarmAction(new cwActions.SnsAction(alertsTopic));
 
-    
-
-    // Outputs
-   new cdk.CfnOutput(this, 'ApibaseUrl', {
+    // 9. Outputs
+    new cdk.CfnOutput(this, 'ApiBaseUrl', {
       value: this.httpApi.apiEndpoint,
       description: 'URL base da API HTTP do e-commerce PedalHub',
     });
@@ -403,6 +373,16 @@ export class BackendStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'ProductsTableName', {
       value: productsTable.tableName,
       description: 'Nome da tabela DynamoDB de produtos',
+    });
+
+    new cdk.CfnOutput(this, 'CartsTableName', {
+      value: cartsTable.tableName,
+      description: 'Nome da tabela DynamoDB de carrinhos',
+    });
+
+    new cdk.CfnOutput(this, 'OrdersTableName', {
+      value: ordersTable.tableName,
+      description: 'Nome da tabela DynamoDB de pedidos',
     });
 
     new cdk.CfnOutput(this, 'FrontendBucketName', {
@@ -428,11 +408,6 @@ export class BackendStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'OrderDlqUrl', {
       value: orderDlq.queueUrl,
       description: 'URL da Dead Letter Queue (DLQ) de pedidos',
-    });
-
-    new cdk.CfnOutput(this, 'OrdersTableName', {
-      value: ordersTable.tableName,
-      description: 'Nome da tabela DynamoDB de pedidos',
     });
 
     new cdk.CfnOutput(this, 'AlertsTopicArn', {

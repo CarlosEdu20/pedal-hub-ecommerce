@@ -5,9 +5,10 @@ import {
   GetCommand,
   PutCommand,
 } from '@aws-sdk/lib-dynamodb';
-
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-const CARTS_TABLE_NAME = process.env.CARTS_TABLE_NAME!;
+import type {
+  APIGatewayProxyEventV2WithJWTAuthorizer,
+  APIGatewayProxyResultV2,
+} from 'aws-lambda';
 
 interface CartItem {
   id: number | string;
@@ -17,29 +18,78 @@ interface CartItem {
   quantity: number;
 }
 
-interface HttpApiJwtEvent {
-  body?: string;
-  requestContext: {
-    http: {
-      method: string;
-    };
-    authorizer?: {
-      jwt?: {
-        claims?: Record<string, string | number | boolean>;
-      };
-    };
-  };
-}
+const MAX_CART_ITEMS = 50;
+const MAX_QUANTITY_PER_ITEM = 99;
 
-function jsonResponse(statusCode: number, body: unknown) {
-  return {
-    statusCode,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  };
-}
+const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
-export const handler = async (event: HttpApiJwtEvent) => {
+const jsonResponse = (
+  statusCode: number,
+  body: unknown
+): APIGatewayProxyResultV2 => ({
+  statusCode,
+  headers: {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+  },
+  body: JSON.stringify(body),
+});
+
+const sanitizeCartItem = (raw: unknown): CartItem | null => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+
+  const item = raw as Record<string, unknown>;
+
+  const hasValidId =
+    (typeof item.id === 'number' && Number.isFinite(item.id)) ||
+    (typeof item.id === 'string' && item.id.trim().length > 0);
+
+  const name = typeof item.name === 'string' ? item.name.trim() : '';
+  const price = item.price;
+  const quantity = item.quantity;
+
+  const hasValidImage =
+    item.image === undefined || typeof item.image === 'string';
+
+  if (
+    !hasValidId ||
+    !name ||
+    !hasValidImage ||
+    typeof price !== 'number' ||
+    !Number.isFinite(price) ||
+    price < 0 ||
+    typeof quantity !== 'number' ||
+    !Number.isInteger(quantity) ||
+    quantity <= 0 ||
+    quantity > MAX_QUANTITY_PER_ITEM
+  ) {
+    return null;
+  }
+
+  const sanitized: CartItem = {
+    id: typeof item.id === 'string' ? item.id.trim() : (item.id as number),
+    name: name.slice(0, 200),
+    price: Number(price.toFixed(2)),
+    quantity,
+  };
+
+  if (typeof item.image === 'string') {
+    sanitized.image = item.image.trim().slice(0, 1000);
+  }
+
+  return sanitized;
+};
+
+export const handler = async (
+  event: APIGatewayProxyEventV2WithJWTAuthorizer
+): Promise<APIGatewayProxyResultV2> => {
+  const tableName = process.env.CARTS_TABLE_NAME;
+
+  if (!tableName) {
+    console.error('Variável de ambiente CARTS_TABLE_NAME não configurada.');
+    return jsonResponse(500, { message: 'Erro interno ao processar carrinho.' });
+  }
+
   const userId = event.requestContext.authorizer?.jwt?.claims?.sub;
 
   if (!userId || typeof userId !== 'string') {
@@ -52,7 +102,7 @@ export const handler = async (event: HttpApiJwtEvent) => {
     if (method === 'GET') {
       const result = await ddb.send(
         new GetCommand({
-          TableName: CARTS_TABLE_NAME,
+          TableName: tableName,
           Key: { userId },
         })
       );
@@ -69,37 +119,54 @@ export const handler = async (event: HttpApiJwtEvent) => {
         return jsonResponse(400, { message: 'Corpo da requisição ausente.' });
       }
 
-      const parsed = JSON.parse(event.body) as { items?: CartItem[] };
-
-      if (!Array.isArray(parsed.items)) {
-        return jsonResponse(400, { message: 'Campo "items" deve ser uma lista.' });
+      let parsedBody: unknown;
+      try {
+        parsedBody = JSON.parse(event.body);
+      } catch {
+        return jsonResponse(400, { message: 'Corpo da requisição inválido.' });
       }
 
-      const hasInvalidItem = parsed.items.some(
-        (item) =>
-          item.id === undefined ||
-          typeof item.name !== 'string' ||
-          typeof item.price !== 'number' ||
-          item.price < 0 ||
-          typeof item.quantity !== 'number' ||
-          !Number.isInteger(item.quantity) ||
-          item.quantity <= 0
-      );
+      if (
+        !parsedBody ||
+        typeof parsedBody !== 'object' ||
+        Array.isArray(parsedBody)
+      ) {
+        return jsonResponse(400, { message: 'Corpo da requisição inválido.' });
+      }
 
-      if (hasInvalidItem) {
+      const rawItems = (parsedBody as Record<string, unknown>).items;
+
+      if (!Array.isArray(rawItems)) {
         return jsonResponse(400, {
-          message: 'Um ou mais itens do carrinho possuem dados inválidos.',
+          message: 'Campo "items" deve ser uma lista.',
         });
+      }
+
+      if (rawItems.length > MAX_CART_ITEMS) {
+        return jsonResponse(400, {
+          message: `O carrinho pode conter no máximo ${MAX_CART_ITEMS} itens.`,
+        });
+      }
+
+      const sanitizedItems: CartItem[] = [];
+      for (const rawItem of rawItems) {
+        const validItem = sanitizeCartItem(rawItem);
+        if (!validItem) {
+          return jsonResponse(400, {
+            message: 'Um ou mais itens do carrinho possuem dados inválidos.',
+          });
+        }
+        sanitizedItems.push(validItem);
       }
 
       const updatedAt = new Date().toISOString();
 
       await ddb.send(
         new PutCommand({
-          TableName: CARTS_TABLE_NAME,
+          TableName: tableName,
           Item: {
             userId,
-            items: parsed.items,
+            items: sanitizedItems,
             updatedAt,
           },
         })
@@ -107,7 +174,7 @@ export const handler = async (event: HttpApiJwtEvent) => {
 
       return jsonResponse(200, {
         userId,
-        items: parsed.items,
+        items: sanitizedItems,
         updatedAt,
       });
     }
@@ -115,7 +182,7 @@ export const handler = async (event: HttpApiJwtEvent) => {
     if (method === 'DELETE') {
       await ddb.send(
         new DeleteCommand({
-          TableName: CARTS_TABLE_NAME,
+          TableName: tableName,
           Key: { userId },
         })
       );

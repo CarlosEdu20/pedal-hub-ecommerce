@@ -3,7 +3,7 @@
 - 🔗 **Loja Online (CloudFront HTTPS):** https://d248kl1fcf06mh.cloudfront.net/
 - 📄 **Página Técnica (`/como-fiz.html`):** https://d248kl1fcf06mh.cloudfront.net/como-fiz.html
 
-A aplicação está hospedada na **AWS**, utilizando **Amazon S3 (privado com OAC) + Amazon CloudFront** para entrega global via HTTPS e back-end **100% Serverless orientado a eventos**, provisionado via **AWS CDK**.
+Esta aplicação está hospedada na **AWS**, utilizando o **Amazon S3 (privado com OAC) + Amazon CloudFront** para entrega global via HTTPS e back-end **100% Serverless orientado a eventos**, provisionado via **AWS Cloud Development Kit (AWS CDK)**.
 
 ---
 
@@ -13,14 +13,14 @@ A aplicação está hospedada na **AWS**, utilizando **Amazon S3 (privado com OA
 
 O **PedalHub** é uma plataforma de e-commerce focada no nicho de ciclismo e mobilidade urbana, construída com arquitetura **Headless Commerce** e infraestrutura **Serverless** na AWS.
 
-O objetivo do projeto é demonstrar, de ponta a ponta, como desacoplar completamente a camada de apresentação (front-end) das regras de negócio, autenticação e persistência de dados em nuvem, aplicando boas práticas de engenharia de software e arquitetura cloud:
+O objetivo deste projeto é demonstrar, de ponta a ponta, como desacoplar completamente a camada de apresentação (front-end) das regras de negócio, autenticação e persistência de dados em nuvem, aplicando as boas práticas de engenharia de software e arquitetura cloud:
 
 - **Entrega segura e performática:** front-end estático armazenado em um bucket S3 100% privado (acessível apenas via **Origin Access Control**) e distribuído globalmente pelo **CloudFront**, que também atua como proxy HTTPS para `/api/*`.
 - **Autenticação gerenciada:** login e cadastro via **Amazon Cognito** com fluxo **OAuth 2.0 Authorization Code + PKCE** no navegador e validação de tokens **JWT** diretamente no API Gateway.
-- **Processamento assíncrono resiliente:** pedidos são recebidos pela API, enfileirados no **Amazon SQS** e processados em segundo plano por uma função Lambda idempotente, com **Dead Letter Queue (DLQ)** monitorada por **CloudWatch Alarm** e alertas via **Amazon SNS**.
+- **Processamento assíncrono resiliente:** pedidos são recebidos pela API, depois são enfileirados no **Amazon SQS** e processados em segundo plano por uma função Lambda idempotente, com **Dead Letter Queue (DLQ)** monitorada pelo **CloudWatch Alarm** e alertas via **Amazon SNS**.
 - **Infraestrutura como Código (IaC):** todos os recursos AWS são versionados e replicáveis usando **AWS CDK (TypeScript)**.
 
-## Tecnologias usadas
+## Tecnologias usadas neste projeto
 
 ### Front-end
 - **TypeScript** 
@@ -34,11 +34,11 @@ O objetivo do projeto é demonstrar, de ponta a ponta, como desacoplar completam
 - **Amazon API Gateway (HTTP API)** — roteamento REST/HTTP e autorizador JWT
 - **AWS Lambda (Node.js 22.x / ARM64 Graviton)** — 5 funções serverless padronizadas
 - **Amazon Cognito** — User Pool, Managed Login e emissão de tokens JWT
-- **Amazon DynamoDB (On-Demand)** — tabelas `Products`, `Carts` e `Orders` (com GSI)
+- **Amazon DynamoDB (On-Demand)** — tabelas `Products`, `Carts` e `Orders`
 - **Amazon SQS (Standard + DLQ)** — desacoplamento e resiliência no processamento de pedidos
 - **Amazon CloudWatch + Amazon SNS** — logs, alarme de falhas na DLQ e notificações por e-mail
 
-### Qualidade e Automação
+### CI
 - **GitHub Actions** — validação contínua de tipos e build (`.github/workflows/ci.yml`)
 
 ## Pré-requisitos
@@ -48,13 +48,13 @@ Para executar o front-end localmente, você precisará de:
 - **Node.js 22.x** (ou superior) e **npm**
 - **Git**
 
-Para implantar a infraestrutura na AWS (opcional, caso deseje subir seu próprio ambiente):
+Para implantar a infraestrutura na AWS, você precisará de:
 
 - Conta na **AWS** com credenciais configuradas (`aws configure`)
 - **AWS CLI v2** instalado
 - **AWS CDK** (`npx cdk --version`) com bootstrap realizado na conta/região (`npx cdk bootstrap`)
 
-Verifique as versões instaladas:
+Por fim, verifique as versões instaladas:
 
 ```bash
 node --version
@@ -110,7 +110,7 @@ Nesta etapa está documentada a visão geral dos componentes provisionados na AW
 | **Assíncrono (Checkout)** | `Cliente (JWT)` → `HTTP API` → `pedalhub-create-order` → `SQS (OrderQueue)` ⇢ `pedalhub-process-order` → `DynamoDB (PedalHub-Orders)` | Valida o pedido, responde `202 Accepted` imediatamente e delega a persistência com escrita idempotente para o worker em segundo plano. |
 | **Observabilidade (Falhas)** | `SQS (OrderQueue)` → *(3 falhas)* → `SQS (OrderDLQ)` → `CloudWatch Alarm` → `SNS (E-mail)` | Captura mensagens que falham após o limite de retentativas e dispara alerta operacional automático. |
 
-### 1.3. Estrutura de Pastas
+### 1.3. Estrutura de pastas
 
 ```text
 pedal-hub-ecommerce/
@@ -161,7 +161,7 @@ pedal-hub-ecommerce/
 
 ## Etapa 2: Execução local do Front-end
 
-Nesta etapa, vamos configurar o ambiente local para rodar a interface do **PedalHub** conectada à API e ao Amazon Cognito provisionados na AWS.
+Nesta etapa, vamos configurar o ambiente local para rodar a interface do **PedalHub** conectada à API Gateway e ao Amazon Cognito provisionados na AWS.
 
 ### 2.1. Clonando o repositório e instalando dependências
 
@@ -202,11 +202,9 @@ VITE_COGNITO_SCOPES="openid email profile"
 VITE_API_BASE_URL=https://sua-distribuicao.cloudfront.net
 ```
 
-> **Importante:** O arquivo `.env` está listado no `.gitignore` para evitar o versionamento de configurações específicas de cada ambiente. Apenas o `.env.example` permanece no repositório como referência.
-
 ### 2.3. Rodando em modo desenvolvimento e validação de build
 
-Com as variáveis configuradas, inicie o servidor local do Vite:
+Com as variáveis já configuradas, inicie o servidor local do Vite:
 
 ```bash
 npm run dev
@@ -237,7 +235,7 @@ O preview abrirá em **`http://localhost:4173`**.
 
 ---
 
-## Etapa 3: Provisionamento e Deploy na AWS
+## Etapa 3: Provisionamento e deploy na AWS
 
 Toda a infraestrutura do **PedalHub** é declarada em código usando **AWS CDK (TypeScript)** no arquivo `backend/lib/backend-stack.ts`. Com isso, é possível subir um ambiente completo e idêntico na AWS com poucos comandos.
 

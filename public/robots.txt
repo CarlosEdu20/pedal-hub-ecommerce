@@ -1,0 +1,51 @@
+# Justificativa
+
+# Configurei o arquivo `robots.txt` do PedalHub com o objetivo de equilibrar a visibilidade da plataforma nos mecanismos de busca com o controle sobre o rastreamento automatizado de seus produtos.
+
+# Foram autorizados crawlers de buscadores tradicionais, como Google e Bing, e agentes de pesquisa de IA, como OAI-SearchBot, PerplexityBot e Claude-SearchBot.
+# Essa configuração permite que as páginas públicas e fichas técnicas dos produtos sejam descobertas e consideradas para indexação e apresentação em resultados de pesquisa, ampliando as possibilidades de visibilidade do e-commerce.
+
+# Em contrapartida, foram bloqueados agentes associados à coleta de conteúdo para treinamento de modelos de IA, como GPTBot, ClaudeBot e CCBot, restringindo o rastreamento automatizado por esses agentes.
+
+# Também foram estabelecidas regras para evitar que crawlers cooperativos rastreiem as rotas `/api/`, reduzindo requisições desnecessárias a endpoints dinâmicos e o consumo de recursos da aplicação.
+
+# Dessa forma, a configuração busca favorecer a descoberta comercial do PedalHub nos mecanismos de pesquisa, enquanto estabelece critérios para o acesso automatizado ao conteúdo público da plataforma.
+
+# OBS: As regras definidas no robots.txt não representam um mecanismo de proteção da aplicação, pois apenas orientam crawlers cooperativos sobre quais caminhos devem ou não ser rastreados.
+# Portanto, não impedem o acesso direto às rotas da API nem bloqueiam agentes que desconsideram essas instruções.
+
+# ---
+
+# Buscadores tradicionais da internet
+
+User-agent: Googlebot
+User-agent: Bingbot
+Allow: /
+Disallow: /api/
+
+# Agentes de pesquisa de IA
+
+User-agent: OAI-SearchBot
+User-agent: PerplexityBot
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /api/
+
+# Acesso a páginas solicitado por usuários
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /api/
+
+# Crawlers associados à coleta de conteúdo
+
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: CCBot
+Disallow: /
+
+# Regra padrão para os demais crawlers
+
+User-agent: *
+Allow: /
+Disallow: /api/

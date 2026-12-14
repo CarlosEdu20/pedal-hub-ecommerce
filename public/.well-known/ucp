@@ -1,0 +1,36 @@
+{
+  "ucp": {
+    "version": "2026-01-11",
+    "merchant": {
+      "name": "PedalHub",
+      "url": "https://d248kl1fcf06mh.cloudfront.net",
+      "currency": "BRL"
+    },
+    "services": {
+      "dev.ucp.shopping": {
+        "transport": "rest",
+        "endpoint": "https://d248kl1fcf06mh.cloudfront.net/api"
+      }
+    },
+    "capabilities": [
+      {
+        "name": "dev.ucp.shopping.catalog",
+        "method": "GET",
+        "endpoint": "https://d248kl1fcf06mh.cloudfront.net/api/products",
+        "auth": "none"
+      },
+      {
+        "name": "dev.ucp.shopping.cart",
+        "methods": ["GET", "PUT", "DELETE"],
+        "endpoint": "https://d248kl1fcf06mh.cloudfront.net/api/cart",
+        "auth": "bearer"
+      },
+      {
+        "name": "dev.ucp.shopping.checkout",
+        "methods": ["GET", "POST"],
+        "endpoint": "https://d248kl1fcf06mh.cloudfront.net/api/orders",
+        "auth": "bearer"
+      }
+    ]
+  }
+}

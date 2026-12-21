@@ -11,6 +11,7 @@ on:
 
 jobs:
   validate:
+    name: Frontend (TypeScript & Build)
     runs-on: ubuntu-latest
 
     steps:
@@ -31,3 +32,33 @@ jobs:
 
       - name: Build static project
         run: npm run build
+
+  backend:
+    name: Backend (TypeScript, Tests & CDK)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.19.0
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Validate TypeScript types
+        run: npx tsc --noEmit
+
+      - name: Run unit and CDK assertion tests
+        run: npm test
+
+      - name: Synthesize CDK stack
+        run: npx cdk synth --quiet

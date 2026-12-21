@@ -1,14 +1,6 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import {
-  DeleteCommand,
-  DynamoDBDocumentClient,
-  GetCommand,
-  PutCommand,
-} from '@aws-sdk/lib-dynamodb';
-import type {
-  APIGatewayProxyEventV2WithJWTAuthorizer,
-  APIGatewayProxyResultV2,
-} from 'aws-lambda';
+import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand,} from '@aws-sdk/lib-dynamodb';
+import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2,} from 'aws-lambda';
 
 interface CartItem {
   id: number | string;
@@ -138,7 +130,7 @@ export const handler = async (
 
       if (!Array.isArray(rawItems)) {
         return jsonResponse(400, {
-          message: 'Campo "items" deve ser uma lista.',
+          message: 'O campo "items" deve ser uma lista.',
         });
       }
 

@@ -9,5 +9,5 @@ new BackendStack(app, 'PedalHubBackendStack', {
     account: process.env.CDK_DEFAULT_ACCOUNT,
     region: 'us-east-1',
   },
-  
+
 });

@@ -278,10 +278,13 @@ export class BackendStack extends cdk.Stack {
       entry: path.join(__dirname, '../lambda/create-order.ts'),
       environment: {
         ORDER_QUEUE_URL: orderQueue.queueUrl,
+        PRODUCTS_TABLE_NAME: productsTable.tableName,
       },
     });
 
+    productsTable.grantReadData(createOrderFn);
     orderQueue.grantSendMessages(createOrderFn);
+
 
     this.httpApi.addRoutes({
       path: '/api/orders',

@@ -1,18 +1,33 @@
 import { randomUUID } from 'crypto';
 import { SQSClient, SendMessageCommand } from '@aws-sdk/client-sqs';
-import type {APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2,} from 'aws-lambda';
+import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2, } from 'aws-lambda';
+import { DynamoDBDocumentClient, BatchGetCommand, type BatchGetCommandInput, } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 
-interface OrderItemInput {
+
+interface OrderItemRequest {
+  productId: number;
+  quantity: number;
+}
+
+interface OrderItem {
   productId: string;
   name: string;
   price: number;
   quantity: number;
 }
 
+interface CatalogProduct {
+  id: number;
+  name: string;
+  price: number;
+}
+
 const MAX_ITEMS_PER_ORDER = 50;
 const MAX_QUANTITY_PER_ITEM = 99;
 
 const sqsClient = new SQSClient({});
+const ddbDocClient = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
 const jsonResponse = (
   statusCode: number,
@@ -26,22 +41,23 @@ const jsonResponse = (
   body: JSON.stringify(body),
 });
 
-const sanitizeOrderItem = (raw: unknown): OrderItemInput | null => {
+const sanitizeOrderItem = (raw: unknown): OrderItemRequest | null => {
   if (!raw || typeof raw !== 'object') return null;
 
   const item = raw as Record<string, unknown>;
-  const productId =
-    typeof item.productId === 'string' ? item.productId.trim() : '';
-  const name = typeof item.name === 'string' ? item.name.trim() : '';
-  const price = item.price;
+  const rawId =
+    typeof item.productId === 'number'
+      ? String(item.productId)
+      : typeof item.productId === 'string'
+        ? item.productId.trim()
+        : '';
+
+  const productId = /^\d+$/.test(rawId) ? Number(rawId) : NaN;
   const quantity = item.quantity;
 
   if (
-    !productId ||
-    !name ||
-    typeof price !== 'number' ||
-    !Number.isFinite(price) ||
-    price < 0 ||
+    !Number.isSafeInteger(productId) ||
+    productId <= 0 ||
     typeof quantity !== 'number' ||
     !Number.isInteger(quantity) ||
     quantity <= 0 ||
@@ -52,8 +68,6 @@ const sanitizeOrderItem = (raw: unknown): OrderItemInput | null => {
 
   return {
     productId,
-    name: name.slice(0, 200),
-    price: Number(price.toFixed(2)),
     quantity,
   };
 };
@@ -62,14 +76,16 @@ export const handler = async (
   event: APIGatewayProxyEventV2WithJWTAuthorizer
 ): Promise<APIGatewayProxyResultV2> => {
   const queueUrl = process.env.ORDER_QUEUE_URL;
+  const productsTableName = process.env.PRODUCTS_TABLE_NAME;
 
-  if (!queueUrl) {
-    console.error('Variável de ambiente ORDER_QUEUE_URL não configurada.');
+  if (!queueUrl || !productsTableName) {
+    console.error(
+      'Variáveis de ambiente ORDER_QUEUE_URL ou PRODUCTS_TABLE_NAME não configuradas.'
+    );
     return jsonResponse(500, {
       message: 'Erro interno ao processar o pedido.',
     });
   }
-
   const claims = event.requestContext.authorizer?.jwt?.claims;
   const userId = claims?.sub;
 
@@ -106,7 +122,8 @@ export const handler = async (
     });
   }
 
-  const sanitizedItems: OrderItemInput[] = [];
+  const quantityByProductId = new Map<number, number>();
+
   for (const rawItem of payload.items) {
     const validItem = sanitizeOrderItem(rawItem);
     if (!validItem) {
@@ -114,14 +131,98 @@ export const handler = async (
         message: 'Um ou mais itens do pedido possuem dados inválidos.',
       });
     }
-    sanitizedItems.push(validItem);
+
+    const updatedQuantity =
+      (quantityByProductId.get(validItem.productId) ?? 0) + validItem.quantity;
+
+    if (updatedQuantity > MAX_QUANTITY_PER_ITEM) {
+      return jsonResponse(400, {
+        message: `Quantidade máxima de ${MAX_QUANTITY_PER_ITEM} unidades por produto excedida.`,
+      });
+    }
+
+    quantityByProductId.set(validItem.productId, updatedQuantity);
+  }
+
+  const productIds = Array.from(quantityByProductId.keys());
+  const catalogById = new Map<number, CatalogProduct>();
+
+  type BatchKeys = NonNullable<
+    NonNullable<BatchGetCommandInput['RequestItems']>[string]['Keys']
+  >;
+
+  try {
+    let pendingKeys: BatchKeys = productIds.map((id) => ({ id }));
+    let attempts = 0;
+
+    while (pendingKeys.length > 0 && attempts < 3) {
+      const response = await ddbDocClient.send(
+        new BatchGetCommand({
+          RequestItems: {
+            [productsTableName]: {
+              Keys: pendingKeys,
+              ProjectionExpression: 'id, #n, price',
+              ExpressionAttributeNames: { '#n': 'name' },
+            },
+          },
+        })
+      );
+
+      const foundItems = response.Responses?.[productsTableName] ?? [];
+      for (const raw of foundItems) {
+        if (
+          typeof raw.id === 'number' &&
+          typeof raw.name === 'string' &&
+          typeof raw.price === 'number' &&
+          Number.isFinite(raw.price) &&
+          raw.price >= 0
+        ) {
+          catalogById.set(raw.id, {
+            id: raw.id,
+            name: raw.name.trim().slice(0, 200),
+            price: Number(raw.price.toFixed(2)),
+          });
+        }
+      }
+
+      pendingKeys = response.UnprocessedKeys?.[productsTableName]?.Keys ?? [];
+      attempts += 1;
+    }
+
+    if (pendingKeys.length > 0) {
+      throw new Error('Falha ao consultar todos os produtos no DynamoDB.');
+    }
+  } catch (error) {
+    console.error('Erro ao consultar catálogo no DynamoDB:', error);
+    return jsonResponse(500, {
+      message: 'Erro interno ao validar os produtos do pedido.',
+    });
+  }
+
+  const verifiedItems: OrderItem[] = [];
+  for (const [productId, quantity] of quantityByProductId.entries()) {
+    const product = catalogById.get(productId);
+    if (!product) {
+      return jsonResponse(400, {
+        message: `Produto inválido ou indisponível: ${productId}.`,
+      });
+    }
+
+    verifiedItems.push({
+      productId: String(product.id),
+      name: product.name,
+      price: product.price,
+      quantity,
+    });
   }
 
   const total = Number(
-    sanitizedItems
+    verifiedItems
       .reduce((acc, item) => acc + item.price * item.quantity, 0)
       .toFixed(2)
   );
+
+
 
   const tokenEmail =
     typeof claims?.email === 'string' ? claims.email : undefined;
@@ -143,7 +244,7 @@ export const handler = async (
     customerName: rawCustomerName || tokenName || 'Cliente PedalHub',
     customerEmail:
       rawCustomerEmail || tokenEmail || 'nao-informado@pedalhub.local',
-    items: sanitizedItems,
+    items: verifiedItems,
     total,
     status: 'PENDING',
     createdAt: new Date().toISOString(),

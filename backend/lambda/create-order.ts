@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { SQSClient, SendMessageCommand } from '@aws-sdk/client-sqs';
-import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2, } from 'aws-lambda';
-import { DynamoDBDocumentClient, BatchGetCommand, type BatchGetCommandInput, } from '@aws-sdk/lib-dynamodb';
+import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 } from 'aws-lambda';
+import { DynamoDBDocumentClient, BatchGetCommand, type BatchGetCommandInput } from '@aws-sdk/lib-dynamodb';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 
 
@@ -21,6 +21,7 @@ interface CatalogProduct {
   id: number;
   name: string;
   price: number;
+  stock: number;
 }
 
 const MAX_ITEMS_PER_ORDER = 50;
@@ -86,6 +87,7 @@ export const handler = async (
       message: 'Erro interno ao processar o pedido.',
     });
   }
+
   const claims = event.requestContext.authorizer?.jwt?.claims;
   const userId = claims?.sub;
 
@@ -161,7 +163,7 @@ export const handler = async (
           RequestItems: {
             [productsTableName]: {
               Keys: pendingKeys,
-              ProjectionExpression: 'id, #n, price',
+              ProjectionExpression: 'id, #n, price, stock',
               ExpressionAttributeNames: { '#n': 'name' },
             },
           },
@@ -175,12 +177,16 @@ export const handler = async (
           typeof raw.name === 'string' &&
           typeof raw.price === 'number' &&
           Number.isFinite(raw.price) &&
-          raw.price >= 0
+          raw.price >= 0 &&
+          typeof raw.stock === 'number' &&
+          Number.isInteger(raw.stock) &&
+          raw.stock >= 0
         ) {
           catalogById.set(raw.id, {
             id: raw.id,
             name: raw.name.trim().slice(0, 200),
             price: Number(raw.price.toFixed(2)),
+            stock: raw.stock,
           });
         }
       }
@@ -208,6 +214,15 @@ export const handler = async (
       });
     }
 
+    if (product.stock < quantity) {
+      return jsonResponse(409, {
+        message:
+          product.stock === 0
+            ? `Produto sem estoque: ${product.name}.`
+            : `Estoque insuficiente para ${product.name}. Disponível: ${product.stock}.`,
+      });
+    }
+
     verifiedItems.push({
       productId: String(product.id),
       name: product.name,
@@ -221,8 +236,6 @@ export const handler = async (
       .reduce((acc, item) => acc + item.price * item.quantity, 0)
       .toFixed(2)
   );
-
-
 
   const tokenEmail =
     typeof claims?.email === 'string' ? claims.email : undefined;

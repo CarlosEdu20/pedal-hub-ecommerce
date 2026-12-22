@@ -147,6 +147,38 @@ describe('BackendStack (CDK Assertions)', () => {
         });
     });
 
+    it('configura as variáveis e o menor privilégio da process-order para atualizar estoque', () => {
+        template.hasResourceProperties('AWS::Lambda::Function', {
+            FunctionName: 'pedalhub-process-order',
+            Environment: {
+                Variables: Match.objectLike({
+                    ORDERS_TABLE_NAME: Match.anyValue(),
+                    PRODUCTS_TABLE_NAME: Match.anyValue(),
+                }),
+            },
+        });
+
+        template.hasResourceProperties('AWS::IAM::Policy', {
+            Roles: [{ Ref: Match.stringLikeRegexp('^ProcessOrderFnServiceRole') }],
+            PolicyDocument: {
+                Statement: Match.arrayWith([
+                    Match.objectLike({
+                        Effect: 'Allow',
+                        Action: 'dynamodb:UpdateItem',
+                        Resource: [
+                            {
+                                'Fn::GetAtt': [
+                                    Match.stringLikeRegexp('^ProductsTable'),
+                                    'Arn',
+                                ],
+                            },
+                        ],
+                    }),
+                ]),
+            },
+        });
+    });
+
     it('mantém /api/products pública e protege carrinho e pedidos com JWT do Cognito', () => {
         template.hasResourceProperties('AWS::Cognito::UserPool', {
             UserPoolName: 'pedalhub-users',
@@ -195,7 +227,7 @@ describe('BackendStack (CDK Assertions)', () => {
             EvaluationPeriods: 1,
             ComparisonOperator: 'GreaterThanOrEqualToThreshold',
             TreatMissingData: 'notBreaching',
-            AlarmActions: Match.arrayWith([ { Ref: Match.stringLikeRegexp('^AlertsTopic') } ]),
+            AlarmActions: Match.arrayWith([{ Ref: Match.stringLikeRegexp('^AlertsTopic') }]),
         });
     });
 });

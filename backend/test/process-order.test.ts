@@ -1,5 +1,5 @@
-import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb';
+import { ConditionalCheckFailedException, TransactionCanceledException } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient, PutCommand, TransactWriteCommand, } from '@aws-sdk/lib-dynamodb';
 import type { SQSEvent, SQSRecord } from 'aws-lambda';
 import { handler } from '../lambda/process-order';
 
@@ -29,6 +29,7 @@ const validOrderBody = JSON.stringify({
 describe('process-order Lambda', () => {
     beforeEach(() => {
         process.env.ORDERS_TABLE_NAME = 'PedalHub-Orders';
+        process.env.PRODUCTS_TABLE_NAME = 'PedalHub-Products';
         jest.spyOn(console, 'log').mockImplementation(() => { });
         jest.spyOn(console, 'warn').mockImplementation(() => { });
         jest.spyOn(console, 'error').mockImplementation(() => { });
@@ -38,17 +39,17 @@ describe('process-order Lambda', () => {
         jest.restoreAllMocks();
     });
 
-    it('lança um erro quando o ORDERS_TABLE_NAME não está configurada', async () => {
-        delete process.env.ORDERS_TABLE_NAME;
+    it('lança erro quando ORDERS_TABLE_NAME ou PRODUCTS_TABLE_NAME não está configurada', async () => {
+        delete process.env.PRODUCTS_TABLE_NAME;
 
         const event: SQSEvent = { Records: [] };
 
         await expect(handler(event)).rejects.toThrow(
-            'ORDERS_TABLE_NAME não configurada.'
+            'ORDERS_TABLE_NAME ou PRODUCTS_TABLE_NAME não configurada.'
         );
     });
 
-    it('grava o pedido confirmado com a condição de idempotência e retorna batchItemFailures vazio', async () => {
+    it('grava o pedido confirmado e decrementa o estoque na mesma transação', async () => {
         const ddbSpy = jest
             .spyOn(DynamoDBDocumentClient.prototype, 'send')
             .mockResolvedValueOnce({} as never);
@@ -62,19 +63,124 @@ describe('process-order Lambda', () => {
         expect(result).toEqual({ batchItemFailures: [] });
         expect(ddbSpy).toHaveBeenCalledTimes(1);
 
-        const command = ddbSpy.mock.calls[0][0] as PutCommand;
-        expect(command.input.TableName).toBe('PedalHub-Orders');
-        expect(command.input.ConditionExpression).toBe(
-            'attribute_not_exists(orderId)'
+        const command = ddbSpy.mock.calls[0][0] as TransactWriteCommand;
+        expect(command).toBeInstanceOf(TransactWriteCommand);
+        expect(command.input.TransactItems).toHaveLength(2);
+
+        const putOp = command.input.TransactItems?.[0]?.Put;
+        expect(putOp?.TableName).toBe('PedalHub-Orders');
+        expect(putOp?.ConditionExpression).toBe('attribute_not_exists(orderId)');
+        expect(putOp?.Item?.orderId).toBe('order-001');
+        expect(putOp?.Item?.status).toBe('CONFIRMED');
+        expect(putOp?.Item?.total).toBe(3500);
+
+        const updateOp = command.input.TransactItems?.[1]?.Update;
+        expect(updateOp?.TableName).toBe('PedalHub-Products');
+        expect(updateOp?.Key).toEqual({ id: 1 });
+        expect(updateOp?.UpdateExpression).toBe('SET stock = stock - :qty');
+        expect(updateOp?.ConditionExpression).toBe(
+            'attribute_exists(stock) AND stock >= :qty'
         );
-        expect(command.input.Item?.orderId).toBe('order-001');
-        expect(command.input.Item?.status).toBe('CONFIRMED');
-        expect(command.input.Item?.total).toBe(3500);
+        expect(updateOp?.ExpressionAttributeValues).toEqual({ ':qty': 1 });
     });
 
-    it('ignora a mensagem duplicada (idempotência) sem marcar como falha no lote', async () => {
-        jest
+    it('agrega quantidades do mesmo produto em um único Update na transação', async () => {
+        const ddbSpy = jest
             .spyOn(DynamoDBDocumentClient.prototype, 'send')
+            .mockResolvedValueOnce({} as never);
+
+        const duplicatedItemsOrder = JSON.stringify({
+            orderId: 'order-002',
+            userId: 'user-123',
+            items: [
+                { productId: '1', name: 'Capacete', price: 200, quantity: 2 },
+                { productId: '1', name: 'Capacete', price: 200, quantity: 3 },
+            ],
+            total: 1000,
+        });
+
+        const result = await handler({
+            Records: [makeRecord('msg-agg', duplicatedItemsOrder)],
+        });
+
+        expect(result).toEqual({ batchItemFailures: [] });
+
+        const command = ddbSpy.mock.calls[0][0] as TransactWriteCommand;
+        expect(command.input.TransactItems).toHaveLength(2);
+        expect(
+            command.input.TransactItems?.[1]?.Update?.ExpressionAttributeValues
+        ).toEqual({ ':qty': 5 });
+    });
+
+    it('ignora mensagem duplicada (idempotência) sem descontar estoque nem marcar falha', async () => {
+        const ddbSpy = jest
+            .spyOn(DynamoDBDocumentClient.prototype, 'send')
+            .mockRejectedValueOnce(
+                new TransactionCanceledException({
+                    message: 'Transaction cancelled',
+                    $metadata: {},
+                    CancellationReasons: [
+                        { Code: 'ConditionalCheckFailed' },
+                        { Code: 'None' },
+                    ],
+                }) as never
+            );
+
+        const result = await handler({
+            Records: [makeRecord('msg-dup', validOrderBody)],
+        });
+
+        expect(ddbSpy).toHaveBeenCalledTimes(1);
+        expect(result).toEqual({ batchItemFailures: [] });
+    });
+
+    it('registra pedido como REJECTED_OUT_OF_STOCK quando o estoque falha na transação', async () => {
+        const ddbSpy = jest
+            .spyOn(DynamoDBDocumentClient.prototype, 'send')
+            .mockRejectedValueOnce(
+                new TransactionCanceledException({
+                    message: 'Transaction cancelled',
+                    $metadata: {},
+                    CancellationReasons: [
+                        { Code: 'None' },
+                        { Code: 'ConditionalCheckFailed' },
+                    ],
+                }) as never
+            )
+            .mockResolvedValueOnce({} as never);
+
+        const result = await handler({
+            Records: [makeRecord('msg-sem-estoque', validOrderBody)],
+        });
+
+        expect(result).toEqual({ batchItemFailures: [] });
+        expect(ddbSpy).toHaveBeenCalledTimes(2);
+
+        const rejectionCommand = ddbSpy.mock.calls[1][0] as PutCommand;
+        expect(rejectionCommand).toBeInstanceOf(PutCommand);
+        expect(rejectionCommand.input.TableName).toBe('PedalHub-Orders');
+        expect(rejectionCommand.input.ConditionExpression).toBe(
+            'attribute_not_exists(orderId)'
+        );
+        expect(rejectionCommand.input.Item?.status).toBe('REJECTED_OUT_OF_STOCK');
+        expect(rejectionCommand.input.Item?.rejectionReason).toBe(
+            'Estoque insuficiente no momento da confirmação do pedido.'
+        );
+    });
+
+    it('ignora rejeição duplicada por idempotência quando PutCommand retorna ConditionalCheckFailed', async () => {
+        const ddbSpy = jest
+            .spyOn(DynamoDBDocumentClient.prototype, 'send')
+            .mockRejectedValueOnce(
+                new TransactionCanceledException({
+                    message: 'Transaction cancelled',
+                    $metadata: {},
+                    CancellationReasons: [
+                        { Code: 'None' },
+                        { Code: 'ConditionalCheckFailed' },
+                    ],
+                }) as never
+            )
             .mockRejectedValueOnce(
                 new ConditionalCheckFailedException({
                     message: 'The conditional request failed',
@@ -82,12 +188,11 @@ describe('process-order Lambda', () => {
                 }) as never
             );
 
-        const event: SQSEvent = {
-            Records: [makeRecord('msg-dup', validOrderBody)],
-        };
+        const result = await handler({
+            Records: [makeRecord('msg-rej-dup', validOrderBody)],
+        });
 
-        const result = await handler(event);
-
+        expect(ddbSpy).toHaveBeenCalledTimes(2);
         expect(result).toEqual({ batchItemFailures: [] });
     });
 
@@ -98,7 +203,10 @@ describe('process-order Lambda', () => {
 
         const event: SQSEvent = {
             Records: [
-                makeRecord('msg-invalida', JSON.stringify({ orderId: 'order-bad', items: [] })),
+                makeRecord(
+                    'msg-invalida',
+                    JSON.stringify({ orderId: 'order-bad', items: [] })
+                ),
                 makeRecord('msg-valida', validOrderBody),
             ],
         };
@@ -111,7 +219,7 @@ describe('process-order Lambda', () => {
         });
     });
 
-    it('retorna a mensagem em batchItemFailures quando ocorre um erro transitório no DynamoDB', async () => {
+    it('retorna a mensagem em batchItemFailures quando ocorre erro transitório no DynamoDB', async () => {
         jest
             .spyOn(DynamoDBDocumentClient.prototype, 'send')
             .mockRejectedValueOnce(new Error('DynamoDB throttling') as never);

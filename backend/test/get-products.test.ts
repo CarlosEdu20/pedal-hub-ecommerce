@@ -21,19 +21,29 @@ describe("get-products Lambda", () => {
                 ],
             } as never);
 
-        const response = (await handler()) as { statusCode: number; body: string };
+        const response = (await handler()) as {
+            statusCode: number;
+            headers?: Record<string, string>;
+            body: string;
+        };
         const body = JSON.parse(response.body);
 
+        expect(response.headers?.['Cache-Control']).toBe('public, max-age=60, s-maxage=60');
         expect(response.statusCode).toBe(200);
         expect(body.map((item: { id: number }) => item.id)).toEqual([1, 2, 3]);
+
     });
 
     it('retorna 500 quando PRODUCTS_TABLE_NAME não está configurada', async () => {
         delete process.env.PRODUCTS_TABLE_NAME;
         jest.spyOn(console, 'error').mockImplementation(() => { });
 
-        const response = (await handler()) as { statusCode: number; body: string };
-
+        const response = (await handler()) as {
+            statusCode: number;
+            headers?: Record<string, string>;
+            body: string;
+        };
+        expect(response.headers?.['Cache-Control']).toBe('no-store');
         expect(response.statusCode).toBe(500);
         expect(JSON.parse(response.body).message).toBe('Erro interno ao buscar catálogo.');
 
@@ -45,8 +55,13 @@ describe("get-products Lambda", () => {
             .spyOn(DynamoDBDocumentClient.prototype, 'send')
             .mockRejectedValueOnce(new Error('DynamoDB indisponível') as never);
 
-        const response = (await handler()) as { statusCode: number; body: string };
+        const response = (await handler()) as {
+            statusCode: number;
+            headers?: Record<string, string>;
+            body: string;
+        };
 
+        expect(response.headers?.['Cache-Control']).toBe('no-store');
         expect(response.statusCode).toBe(500);
         expect(JSON.parse(response.body).message).toBe('Erro interno ao buscar catálogo.');
     });

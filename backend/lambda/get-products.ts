@@ -7,10 +7,14 @@ const docClient = DynamoDBDocumentClient.from(client);
 
 const jsonResponse = (
   statusCode: number,
-  body: unknown
+  body: unknown,
+  cacheControl = 'no-store'
 ): APIGatewayProxyResultV2 => ({
   statusCode,
-  headers: { 'Content-Type': 'application/json' },
+  headers: {
+    'Content-Type': 'application/json',
+    'Cache-Control': cacheControl,
+  },
   body: JSON.stringify(body),
 });
 
@@ -33,7 +37,7 @@ export const handler = async (): Promise<APIGatewayProxyResultV2> => {
       (a, b) => Number(a.id ?? 0) - Number(b.id ?? 0)
     );
 
-    return jsonResponse(200, products);
+    return jsonResponse(200, products, 'public, max-age=60, s-maxage=60');
   } catch (error) {
     console.error('Erro ao buscar produtos no DynamoDB:', error);
     return jsonResponse(500, {

@@ -3,6 +3,7 @@ import * as cdk from 'aws-cdk-lib/core';
 import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpUserPoolAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import * as budgets from 'aws-cdk-lib/aws-budgets';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
@@ -12,6 +13,7 @@ import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as lambdaEventSources from 'aws-cdk-lib/aws-lambda-event-sources';
 import { NodejsFunction, type NodejsFunctionProps } from 'aws-cdk-lib/aws-lambda-nodejs';
+import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as snsSubscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
@@ -36,6 +38,12 @@ export class BackendStack extends cdk.Stack {
       memorySize: 512,
       timeout: cdk.Duration.seconds(10),
     };
+
+    const createLogGroup = (logGroupId: string) =>
+      new logs.LogGroup(this, logGroupId, {
+        retention: logs.RetentionDays.TWO_WEEKS,
+        removalPolicy: cdk.RemovalPolicy.DESTROY,
+      });
 
     // 1. API Gateway (HTTP API)
     this.httpApi = new apigwv2.HttpApi(this, 'PedalHubHttpApi', {
@@ -73,7 +81,25 @@ export class BackendStack extends cdk.Stack {
       protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
     });
 
-    // 3. CloudFront com OAC para o S3 e proxy sem cache para /api/*
+    // Cache curto para o catálogo público GET /api/products
+    const productsCachePolicy = new cloudfront.CachePolicy(
+      this,
+      'ProductsCachePolicy',
+      {
+        cachePolicyName: 'pedalhub-products-cache-policy',
+        comment: 'Cache curto (60s) para o catálogo público GET /api/products',
+        minTtl: cdk.Duration.seconds(0),
+        defaultTtl: cdk.Duration.seconds(60),
+        maxTtl: cdk.Duration.minutes(5),
+        headerBehavior: cloudfront.CacheHeaderBehavior.none(),
+        cookieBehavior: cloudfront.CacheCookieBehavior.none(),
+        queryStringBehavior: cloudfront.CacheQueryStringBehavior.none(),
+        enableAcceptEncodingGzip: true,
+        enableAcceptEncodingBrotli: true,
+      }
+    );
+
+    // 3. CloudFront com OAC para o S3, cache curto em /api/products e proxy sem cache em /api/*
     const distribution = new cloudfront.Distribution(
       this,
       'PedalHubDistribution',
@@ -89,6 +115,16 @@ export class BackendStack extends cdk.Stack {
           compress: true,
         },
         additionalBehaviors: {
+          '/api/products': {
+            origin: apiOrigin,
+            allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
+            viewerProtocolPolicy:
+              cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+            cachePolicy: productsCachePolicy,
+            originRequestPolicy:
+              cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+            compress: true,
+          },
           '/api/*': {
             origin: apiOrigin,
             allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
@@ -182,6 +218,7 @@ export class BackendStack extends cdk.Stack {
       ...commonLambdaProps,
       functionName: 'pedalhub-get-products',
       entry: path.join(__dirname, '../lambda/get-products.ts'),
+      logGroup: createLogGroup('GetProductsLogGroup'),
       environment: {
         PRODUCTS_TABLE_NAME: productsTable.tableName,
       },
@@ -213,6 +250,7 @@ export class BackendStack extends cdk.Stack {
       ...commonLambdaProps,
       functionName: 'pedalhub-cart',
       entry: path.join(__dirname, '../lambda/cart.ts'),
+      logGroup: createLogGroup('CartLogGroup'),
       environment: {
         CARTS_TABLE_NAME: cartsTable.tableName,
       },
@@ -273,6 +311,7 @@ export class BackendStack extends cdk.Stack {
       ...commonLambdaProps,
       functionName: 'pedalhub-create-order',
       entry: path.join(__dirname, '../lambda/create-order.ts'),
+      logGroup: createLogGroup('CreateOrderLogGroup'),
       environment: {
         ORDER_QUEUE_URL: orderQueue.queueUrl,
         PRODUCTS_TABLE_NAME: productsTable.tableName,
@@ -281,7 +320,6 @@ export class BackendStack extends cdk.Stack {
 
     productsTable.grantReadData(createOrderFn);
     orderQueue.grantSendMessages(createOrderFn);
-
 
     this.httpApi.addRoutes({
       path: '/api/orders',
@@ -297,16 +335,16 @@ export class BackendStack extends cdk.Stack {
       ...commonLambdaProps,
       functionName: 'pedalhub-process-order',
       entry: path.join(__dirname, '../lambda/process-order.ts'),
+      logGroup: createLogGroup('ProcessOrderLogGroup'),
       environment: {
         ORDERS_TABLE_NAME: ordersTable.tableName,
         PRODUCTS_TABLE_NAME: productsTable.tableName,
       },
     });
 
-    // Menor privilégio: escrita em Orders e apenas UpdateItem em Products
+    // Menor privilégio: escrita em Orders e apenas UpdateItem em Products (decremento de estoque)
     ordersTable.grantWriteData(processOrderFn);
     productsTable.grant(processOrderFn, 'dynamodb:UpdateItem');
-
 
     processOrderFn.addEventSource(
       new lambdaEventSources.SqsEventSource(orderQueue, {
@@ -319,6 +357,7 @@ export class BackendStack extends cdk.Stack {
       ...commonLambdaProps,
       functionName: 'pedalhub-get-orders',
       entry: path.join(__dirname, '../lambda/get-orders.ts'),
+      logGroup: createLogGroup('GetOrdersLogGroup'),
       environment: {
         ORDERS_TABLE_NAME: ordersTable.tableName,
         ORDERS_USER_INDEX_NAME,
@@ -337,7 +376,25 @@ export class BackendStack extends cdk.Stack {
       authorizer: cognitoAuthorizer,
     });
 
-    // 8. Observabilidade e alertas operacionais (SNS + CloudWatch Alarm na DLQ)
+    // 8. Proteção contra rajadas / abuso (throttling no stage $default)
+    const defaultStage = this.httpApi.defaultStage?.node.defaultChild as
+      | apigwv2.CfnStage
+      | undefined;
+
+    if (defaultStage) {
+      defaultStage.defaultRouteSettings = {
+        throttlingRateLimit: 20,
+        throttlingBurstLimit: 40,
+      };
+      defaultStage.routeSettings = {
+        'POST /api/orders': {
+          ThrottlingRateLimit: 5,
+          ThrottlingBurstLimit: 10,
+        },
+      };
+    }
+
+    // 9. Observabilidade e FinOps (SNS + CloudWatch Alarm na DLQ + AWS Budget)
     const alertsTopic = new sns.Topic(this, 'AlertsTopic', {
       topicName: 'pedalhub-alerts-topic',
       displayName: 'PedalHub Alerts',
@@ -367,7 +424,65 @@ export class BackendStack extends cdk.Stack {
 
     dlqAlarm.addAlarmAction(new cwActions.SnsAction(alertsTopic));
 
-    // 9. Outputs
+    new budgets.CfnBudget(this, 'MonthlyCostBudget', {
+      budget: {
+        budgetName: 'pedalhub-monthly-cost-budget',
+        budgetType: 'COST',
+        timeUnit: 'MONTHLY',
+        budgetLimit: {
+          amount: 5,
+          unit: 'USD',
+        },
+      },
+      notificationsWithSubscribers: alertEmail
+        ? [
+          {
+            notification: {
+              notificationType: 'ACTUAL',
+              comparisonOperator: 'GREATER_THAN',
+              threshold: 80,
+              thresholdType: 'PERCENTAGE',
+            },
+            subscribers: [
+              {
+                subscriptionType: 'EMAIL',
+                address: alertEmail,
+              },
+            ],
+          },
+          {
+            notification: {
+              notificationType: 'ACTUAL',
+              comparisonOperator: 'GREATER_THAN',
+              threshold: 100,
+              thresholdType: 'PERCENTAGE',
+            },
+            subscribers: [
+              {
+                subscriptionType: 'EMAIL',
+                address: alertEmail,
+              },
+            ],
+          },
+          {
+            notification: {
+              notificationType: 'FORECASTED',
+              comparisonOperator: 'GREATER_THAN',
+              threshold: 100,
+              thresholdType: 'PERCENTAGE',
+            },
+            subscribers: [
+              {
+                subscriptionType: 'EMAIL',
+                address: alertEmail,
+              },
+            ],
+          },
+        ]
+        : undefined,
+    });
+
+    // 10. Outputs
     new cdk.CfnOutput(this, 'ApiBaseUrl', {
       value: this.httpApi.apiEndpoint,
       description: 'URL base da API HTTP do e-commerce PedalHub',

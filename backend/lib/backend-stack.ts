@@ -11,7 +11,7 @@ import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as lambdaEventSources from 'aws-cdk-lib/aws-lambda-event-sources';
-import { NodejsFunction, type NodejsFunctionProps} from 'aws-cdk-lib/aws-lambda-nodejs';
+import { NodejsFunction, type NodejsFunctionProps } from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as snsSubscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
@@ -299,11 +299,14 @@ export class BackendStack extends cdk.Stack {
       entry: path.join(__dirname, '../lambda/process-order.ts'),
       environment: {
         ORDERS_TABLE_NAME: ordersTable.tableName,
+        PRODUCTS_TABLE_NAME: productsTable.tableName,
       },
     });
 
-    // Menor privilégio: apenas escrita na tabela de Orders
+    // Menor privilégio: escrita em Orders e apenas UpdateItem em Products
     ordersTable.grantWriteData(processOrderFn);
+    productsTable.grant(processOrderFn, 'dynamodb:UpdateItem');
+
 
     processOrderFn.addEventSource(
       new lambdaEventSources.SqsEventSource(orderQueue, {

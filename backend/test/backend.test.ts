@@ -232,84 +232,136 @@ describe('BackendStack (CDK Assertions)', () => {
     });
 
     it('configura CachePolicy de TTL curto (60s) no CloudFront para /api/products', () => {
-    template.hasResourceProperties('AWS::CloudFront::CachePolicy', {
-      CachePolicyConfig: Match.objectLike({
-        Name: 'pedalhub-products-cache-policy',
-        MinTTL: 0,
-        DefaultTTL: 60,
-        MaxTTL: 300,
-      }),
+        template.hasResourceProperties('AWS::CloudFront::CachePolicy', {
+            CachePolicyConfig: Match.objectLike({
+                Name: 'pedalhub-products-cache-policy',
+                MinTTL: 0,
+                DefaultTTL: 60,
+                MaxTTL: 300,
+            }),
+        });
+
+        template.hasResourceProperties('AWS::CloudFront::Distribution', {
+            DistributionConfig: Match.objectLike({
+                CacheBehaviors: Match.arrayWith([
+                    Match.objectLike({
+                        PathPattern: '/api/products',
+                        AllowedMethods: ['GET', 'HEAD', 'OPTIONS'],
+                        ViewerProtocolPolicy: 'redirect-to-https',
+                        CachePolicyId: {
+                            Ref: Match.stringLikeRegexp('^ProductsCachePolicy'),
+                        },
+                    }),
+                ]),
+            }),
+        });
     });
 
-    template.hasResourceProperties('AWS::CloudFront::Distribution', {
-      DistributionConfig: Match.objectLike({
-        CacheBehaviors: Match.arrayWith([
-          Match.objectLike({
-            PathPattern: '/api/products',
-            AllowedMethods: ['GET', 'HEAD', 'OPTIONS'],
-            ViewerProtocolPolicy: 'redirect-to-https',
-            CachePolicyId: {
-              Ref: Match.stringLikeRegexp('^ProductsCachePolicy'),
+    it('configura throttling no stage $default e limite mais restrito em POST /api/orders', () => {
+        template.hasResourceProperties('AWS::ApiGatewayV2::Stage', {
+            StageName: '$default',
+            DefaultRouteSettings: {
+                ThrottlingRateLimit: 20,
+                ThrottlingBurstLimit: 40,
             },
-          }),
-        ]),
-      }),
+            RouteSettings: {
+                'POST /api/orders': {
+                    ThrottlingRateLimit: 5,
+                    ThrottlingBurstLimit: 10,
+                },
+            },
+        });
     });
-  });
 
-  it('configura throttling no stage $default e limite mais restrito em POST /api/orders', () => {
-    template.hasResourceProperties('AWS::ApiGatewayV2::Stage', {
-      StageName: '$default',
-      DefaultRouteSettings: {
-        ThrottlingRateLimit: 20,
-        ThrottlingBurstLimit: 40,
-      },
-      RouteSettings: {
-        'POST /api/orders': {
-          ThrottlingRateLimit: 5,
-          ThrottlingBurstLimit: 10,
-        },
-      },
+    it('cria 8 LogGroups dedicados com retenção de 14 dias e os vincula às Lambdas', () => {
+        template.resourceCountIs('AWS::Logs::LogGroup', 8);
+
+        const logGroups = template.findResources('AWS::Logs::LogGroup');
+        for (const resource of Object.values(logGroups)) {
+            expect(resource.Properties?.RetentionInDays).toBe(14);
+        }
+
+        const expectedLogGroupPrefixes = [
+            { fn: 'pedalhub-get-products', prefix: '^GetProductsLogGroup' },
+            { fn: 'pedalhub-cart', prefix: '^CartLogGroup' },
+            { fn: 'pedalhub-create-order', prefix: '^CreateOrderLogGroup' },
+            { fn: 'pedalhub-process-order', prefix: '^ProcessOrderLogGroup' },
+            { fn: 'pedalhub-get-orders', prefix: '^GetOrdersLogGroup' },
+            { fn: 'pedalhub-seed-products', prefix: '^SeedProductsLogGroup' },
+        ];
+
+        for (const { fn, prefix } of expectedLogGroupPrefixes) {
+            template.hasResourceProperties('AWS::Lambda::Function', {
+                FunctionName: fn,
+                LoggingConfig: Match.objectLike({
+                    LogGroup: { Ref: Match.stringLikeRegexp(prefix) },
+                }),
+            });
+        }
     });
-  });
 
-  it('cria 5 LogGroups dedicados com retenção de 14 dias e os vincula às Lambdas', () => {
-    template.resourceCountIs('AWS::Logs::LogGroup', 5);
-
-    const logGroups = template.findResources('AWS::Logs::LogGroup');
-    for (const resource of Object.values(logGroups)) {
-      expect(resource.Properties?.RetentionInDays).toBe(14);
-    }
-
-    const expectedLogGroupPrefixes = [
-      { fn: 'pedalhub-get-products', prefix: '^GetProductsLogGroup' },
-      { fn: 'pedalhub-cart', prefix: '^CartLogGroup' },
-      { fn: 'pedalhub-create-order', prefix: '^CreateOrderLogGroup' },
-      { fn: 'pedalhub-process-order', prefix: '^ProcessOrderLogGroup' },
-      { fn: 'pedalhub-get-orders', prefix: '^GetOrdersLogGroup' },
-    ];
-
-    for (const { fn, prefix } of expectedLogGroupPrefixes) {
-      template.hasResourceProperties('AWS::Lambda::Function', {
-        FunctionName: fn,
-        LoggingConfig: Match.objectLike({
-          LogGroup: { Ref: Match.stringLikeRegexp(prefix) },
-        }),
-      });
-    }
-  });
-
-  it('configura o AWS Budget mensal para até US$ 5 para controle de custos (FinOps)', () => {
-    template.hasResourceProperties('AWS::Budgets::Budget', {
-      Budget: Match.objectLike({
-        BudgetName: 'pedalhub-monthly-cost-budget',
-        BudgetType: 'COST',
-        TimeUnit: 'MONTHLY',
-        BudgetLimit: {
-          Amount: 5,
-          Unit: 'USD',
-        },
-      }),
+    it('configura o AWS Budget mensal para até US$ 5 para controle de custos (FinOps)', () => {
+        template.hasResourceProperties('AWS::Budgets::Budget', {
+            Budget: Match.objectLike({
+                BudgetName: 'pedalhub-monthly-cost-budget',
+                BudgetType: 'COST',
+                TimeUnit: 'MONTHLY',
+                BudgetLimit: {
+                    Amount: 5,
+                    Unit: 'USD',
+                },
+            }),
+        });
     });
-  });
+
+    it('configura seed automático idempotente e BucketDeployment com invalidação no CloudFront', () => {
+        template.hasResourceProperties('AWS::Lambda::Function', {
+            FunctionName: 'pedalhub-seed-products',
+            Runtime: 'nodejs22.x',
+            Architectures: ['arm64'],
+            Environment: {
+                Variables: Match.objectLike({
+                    PRODUCTS_TABLE_NAME: Match.anyValue(),
+                }),
+            },
+        });
+
+
+        template.hasResourceProperties('AWS::IAM::Policy', {
+            Roles: [{ Ref: Match.stringLikeRegexp('^SeedProductsFnServiceRole') }],
+            PolicyDocument: {
+                Statement: Match.arrayWith([
+                    Match.objectLike({
+                        Effect: 'Allow',
+                        Action: 'dynamodb:UpdateItem',
+                        Resource: [
+                            {
+                                'Fn::GetAtt': [
+                                    Match.stringLikeRegexp('^ProductsTable'),
+                                    'Arn',
+                                ],
+                            },
+                        ],
+                    }),
+                ]),
+            },
+        });
+
+        template.hasResourceProperties('AWS::CloudFormation::CustomResource', {
+            CatalogHash: Match.stringLikeRegexp('^[a-f0-9]{64}$'),
+        });
+
+        template.hasResourceProperties('Custom::CDKBucketDeployment', {
+            DestinationBucketName: {
+                Ref: Match.stringLikeRegexp('^FrontendBucket'),
+            },
+            DistributionId: {
+                Ref: Match.stringLikeRegexp('^PedalHubDistribution'),
+            },
+            DistributionPaths: Match.arrayWith(['/*']),
+        });
+
+
+    });
+
 });

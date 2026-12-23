@@ -1,3 +1,5 @@
+import * as crypto from 'crypto';
+import * as fs from 'fs';
 import * as path from 'path';
 import * as cdk from 'aws-cdk-lib/core';
 import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
@@ -19,6 +21,9 @@ import * as sns from 'aws-cdk-lib/aws-sns';
 import * as snsSubscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import { Construct } from 'constructs';
+import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
+import * as cr from 'aws-cdk-lib/custom-resources';
+
 
 const ORDERS_USER_INDEX_NAME = 'userId-createdAt-index';
 
@@ -481,6 +486,61 @@ export class BackendStack extends cdk.Stack {
         ]
         : undefined,
     });
+
+    const productsJsonPath = path.join(__dirname, '../../public/data/products.json');
+
+    const catalogHash = crypto.createHash('sha256')
+      .update(fs.readFileSync(productsJsonPath))
+      .digest('hex');
+
+    // Função Lambda para seedar os produtos no DynamoDB
+    const seedProductsFn = new NodejsFunction(this, 'SeedProductsFn', {
+      ...commonLambdaProps,
+      functionName: 'pedalhub-seed-products',
+      entry: path.join(__dirname, '../lambda/seed-products-handler.ts'),
+      logGroup: createLogGroup('SeedProductsLogGroup'),
+      bundling: {
+        commandHooks: {
+          beforeBundling: () => [],
+          beforeInstall: () => [],
+          afterBundling: (_inputDir: string, outputDir: string) => [
+            `node -e "const fs=require('fs');fs.copyFileSync(process.argv[1],process.argv[2]);" ${JSON.stringify(productsJsonPath)} ${JSON.stringify(path.join(outputDir, 'products.json'))}`,
+          ],
+        },
+      },
+      environment: {
+        PRODUCTS_TABLE_NAME: productsTable.tableName,
+      },
+    });
+
+    // Menor privilégio: apenas UpdateItem (if_not_exists preserva o estoque existente)
+    productsTable.grant(seedProductsFn, 'dynamodb:UpdateItem');
+
+    const seedProductsProvider = new cr.Provider(this, 'SeedProductsProvider', {
+      onEventHandler: seedProductsFn,
+      logGroup: createLogGroup('SeedProductsProviderLogGroup'),
+    });
+
+    const seedProductsResource = new cdk.CustomResource(this, 'SeedProductsResource', {
+      serviceToken: seedProductsProvider.serviceToken,
+      properties: {
+        CatalogHash: catalogHash,
+        TableName: productsTable.tableName,
+        
+      },
+    });
+
+    const frontendDeployment = new s3deploy.BucketDeployment(this, 'FrontendDeployment', {
+      sources: [s3deploy.Source.asset(path.join(__dirname, '../../public'))],
+      destinationBucket: frontendBucket,
+      distribution,
+      distributionPaths: ['/*'],
+      logGroup: createLogGroup('FrontendDeploymentLogGroup'),
+    });
+
+    // Garante que a invalidação /* (incluindo /api/products) rode após o seed
+    frontendDeployment.node.addDependency(seedProductsResource);
+
 
     // 10. Outputs
     new cdk.CfnOutput(this, 'ApiBaseUrl', {

@@ -19,7 +19,6 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         about: resolve(__dirname, 'como-fiz.html'),
-        produto1: resolve(__dirname, 'produto-1.html'),
       },
     },
   },

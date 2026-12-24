@@ -33,6 +33,14 @@ export const formatCurrency = (value: number = 0): string => {
   });
 };
 
+const slugify = (text: string): string =>
+  String(text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
 // Renderiza a lista de produtos no grid principal
 export const renderProducts = (products: Product[]): void => {
   const grid = document.getElementById('products-grid');
@@ -56,47 +64,65 @@ export const renderProducts = (products: Product[]): void => {
       const category = escapeHtml(product.category || 'Geral');
       const image = sanitizeImageUrl(product.image);
       const safeProductId = escapeHtml(String(product.id));
+      const productHref = `/produtos/${slugify(product.name)}.html`;
 
       return `
       <div class="col">
-        <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden bg-white">
+        <article class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden bg-white">
           <div class="position-relative">
-            <img
-              src="${image}"
-              class="card-img-top product-card-img object-fit-cover"
-              alt="${name}"
-              loading="lazy"
-              decoding="async"
-              width="600"
-              height="320"
-            />
+            <a href="${productHref}" class="d-block text-decoration-none">
+              <img
+                src="${image}"
+                class="card-img-top product-card-img object-fit-cover"
+                alt="${name}"
+                loading="lazy"
+                decoding="async"
+                width="600"
+                height="320"
+              />
+            </a>
             <span class="position-absolute top-0 start-0 m-3 badge bg-dark bg-opacity-75 text-warning border border-secondary border-opacity-50 rounded-pill px-2 py-1 small">
               ${category}
             </span>
           </div>
 
           <div class="card-body d-flex flex-column p-4">
-            <h2 class="card-title fw-bold text-dark mb-2 fs-6">${name}</h2>
+            <h2 class="card-title fw-bold text-dark mb-2 fs-6">
+              <a href="${productHref}" class="text-dark text-decoration-none">${name}</a>
+            </h2>
             <p class="card-text text-secondary small flex-grow-1 mb-3">${description}</p>
 
-            <div class="d-flex justify-content-between align-items-center mt-auto pt-3 border-top border-light-subtle">
+            <div class="d-flex justify-content-between align-items-center mt-auto pt-3 border-top border-light-subtle gap-2">
               <div>
                 <small class="text-secondary small-font-75 d-block">Preço</small>
                 <span class="fs-5 fw-bold text-dark">${formatCurrency(price)}</span>
               </div>
-              <button
-                class="btn btn-warning text-dark fw-semibold rounded-pill px-3 py-2 btn-add-cart d-flex align-items-center gap-1 shadow-sm"
-                data-id="${safeProductId}"
-                type="button"
-              >
-                <i class="bi bi-cart-plus" aria-hidden="true"></i>
-                <span>Comprar</span>
-              </button>
+              <div class="d-flex align-items-center gap-2">
+                <a
+                  href="${productHref}"
+                  class="btn btn-outline-dark btn-sm rounded-pill px-3 py-2 fw-semibold"
+                >
+                  Detalhes
+                </a>
+                <button
+                  class="btn btn-warning text-dark fw-semibold rounded-pill px-3 py-2 btn-add-cart d-flex align-items-center gap-1 shadow-sm"
+                  data-id="${safeProductId}"
+                  type="button"
+                >
+                  <i class="bi bi-cart-plus" aria-hidden="true"></i>
+                  <span>Comprar</span>
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </article>
       </div>
       `;
+
+
+
+
+
     })
     .join('');
 };

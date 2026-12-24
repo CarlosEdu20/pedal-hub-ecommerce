@@ -77,10 +77,7 @@ export class BackendStack extends cdk.Stack {
       autoDeleteObjects: true,
     });
 
-    const apiDomain = cdk.Fn.select(
-      2,
-      cdk.Fn.split('/', this.httpApi.apiEndpoint)
-    );
+    const apiDomain = cdk.Fn.select(2, cdk.Fn.split('/', this.httpApi.apiEndpoint));
 
     const apiOrigin = new origins.HttpOrigin(apiDomain, {
       protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
@@ -117,6 +114,8 @@ export class BackendStack extends cdk.Stack {
           viewerProtocolPolicy:
             cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
           cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+          responseHeadersPolicy:
+            cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
           compress: true,
         },
         additionalBehaviors: {
@@ -126,8 +125,6 @@ export class BackendStack extends cdk.Stack {
             viewerProtocolPolicy:
               cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
             cachePolicy: productsCachePolicy,
-            originRequestPolicy:
-              cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
             compress: true,
           },
           '/api/*': {
@@ -183,6 +180,7 @@ export class BackendStack extends cdk.Stack {
     const userPoolClient = userPool.addClient('PedalHubWebClient', {
       userPoolClientName: 'pedalhub-web-client',
       generateSecret: false,
+      preventUserExistenceErrors: true,
       authFlows: {
         userSrp: true,
       },
@@ -278,12 +276,14 @@ export class BackendStack extends cdk.Stack {
     const orderDlq = new sqs.Queue(this, 'OrderDLQ', {
       queueName: 'pedalhub-order-dlq',
       retentionPeriod: cdk.Duration.days(14),
+      enforceSSL: true,
     });
 
     // visibilityTimeout >= 6x timeout da ProcessOrderFn
     const orderQueue = new sqs.Queue(this, 'OrderQueue', {
       queueName: 'pedalhub-order-queue',
       visibilityTimeout: cdk.Duration.seconds(60),
+      enforceSSL: true,
       deadLetterQueue: {
         queue: orderDlq,
         maxReceiveCount: 3,
@@ -403,13 +403,12 @@ export class BackendStack extends cdk.Stack {
     const alertsTopic = new sns.Topic(this, 'AlertsTopic', {
       topicName: 'pedalhub-alerts-topic',
       displayName: 'PedalHub Alerts',
+      enforceSSL: true,
     });
 
     const alertEmail = process.env.ALERT_EMAIL?.trim();
     if (alertEmail) {
-      alertsTopic.addSubscription(
-        new snsSubscriptions.EmailSubscription(alertEmail)
-      );
+      alertsTopic.addSubscription(new snsSubscriptions.EmailSubscription(alertEmail));
     }
 
     const dlqAlarm = new cloudwatch.Alarm(this, 'OrderDlqAlarm', {
@@ -496,6 +495,7 @@ export class BackendStack extends cdk.Stack {
     // Função Lambda para seedar os produtos no DynamoDB
     const seedProductsFn = new NodejsFunction(this, 'SeedProductsFn', {
       ...commonLambdaProps,
+      timeout: cdk.Duration.seconds(30),
       functionName: 'pedalhub-seed-products',
       entry: path.join(__dirname, '../lambda/seed-products-handler.ts'),
       logGroup: createLogGroup('SeedProductsLogGroup'),
@@ -526,12 +526,12 @@ export class BackendStack extends cdk.Stack {
       properties: {
         CatalogHash: catalogHash,
         TableName: productsTable.tableName,
-        
       },
     });
 
     const frontendDeployment = new s3deploy.BucketDeployment(this, 'FrontendDeployment', {
-      sources: [s3deploy.Source.asset(path.join(__dirname, '../../public'))],
+      sources: [s3deploy.Source.asset(path.join(__dirname, '../../dist'))],
+      memoryLimit: 512,
       destinationBucket: frontendBucket,
       distribution,
       distributionPaths: ['/*'],

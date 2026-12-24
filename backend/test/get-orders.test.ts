@@ -31,14 +31,12 @@ describe('get-orders Lambda', () => {
 
   it('retorna 500 quando o ORDERS_TABLE_NAME não está configurada', async () => {
     delete process.env.ORDERS_TABLE_NAME;
-    jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest.spyOn(console, 'error').mockImplementation(() => { });
 
     const response = (await handler(makeEvent())) as LambdaJsonResponse;
 
     expect(response.statusCode).toBe(500);
-    expect(JSON.parse(response.body).message).toBe(
-      'Erro interno ao consultar seus pedidos.'
-    );
+    expect(JSON.parse(response.body).message).toBe('Erro interno ao consultar seus pedidos.');
   });
 
   it('retorna 401 quando o token não contém claims.sub', async () => {
@@ -105,7 +103,7 @@ describe('get-orders Lambda', () => {
   });
 
   it('retorna 500 com uma mensagem genérica quando o DynamoDB falha', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest.spyOn(console, 'error').mockImplementation(() => { });
     jest
       .spyOn(DynamoDBDocumentClient.prototype, 'send')
       .mockRejectedValueOnce(new Error('DynamoDB indisponível') as never);
@@ -113,8 +111,6 @@ describe('get-orders Lambda', () => {
     const response = (await handler(makeEvent())) as LambdaJsonResponse;
 
     expect(response.statusCode).toBe(500);
-    expect(JSON.parse(response.body).message).toBe(
-      'Erro interno ao consultar seus pedidos.'
-    );
+    expect(JSON.parse(response.body).message).toBe('Erro interno ao consultar seus pedidos.');
   });
 });

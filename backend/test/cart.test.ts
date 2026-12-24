@@ -1,4 +1,4 @@
-import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from 'aws-lambda';
 import { handler } from '../lambda/cart';
 
@@ -25,6 +25,8 @@ const makeEvent = (
     } as unknown as APIGatewayProxyEventV2WithJWTAuthorizer;
 };
 
+const originalCartsTableName = process.env.CARTS_TABLE_NAME;
+
 describe('cart Lambda', () => {
   beforeEach(() => {
     process.env.CARTS_TABLE_NAME = 'PedalHub-Carts';
@@ -32,6 +34,11 @@ describe('cart Lambda', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+    if (originalCartsTableName === undefined) {
+      delete process.env.CARTS_TABLE_NAME;
+    } else {
+      process.env.CARTS_TABLE_NAME = originalCartsTableName;
+    }
   });
 
   it('retorna 401 quando o token não contém claims.sub', async () => {
@@ -107,7 +114,7 @@ describe('cart Lambda', () => {
     ]);
   });
 
-  it('PUT retorna 400 para JSON malformado', async () => {
+  it('PUT retorna 400 para um JSON malformado', async () => {
     const response = (await handler(
       makeEvent('PUT', { body: '{json-invalido' })
     )) as LambdaJsonResponse;
@@ -128,9 +135,7 @@ describe('cart Lambda', () => {
     )) as LambdaJsonResponse;
 
     expect(response.statusCode).toBe(400);
-    expect(JSON.parse(response.body).message).toBe(
-      'Um ou mais itens do carrinho possuem dados inválidos.'
-    );
+    expect(JSON.parse(response.body).message).toBe('Um ou mais itens do carrinho possuem dados inválidos.');
   });
 
   it('DELETE limpa o carrinho do usuário autenticado', async () => {
@@ -154,6 +159,156 @@ describe('cart Lambda', () => {
 
     expect(response.statusCode).toBe(405);
     expect(JSON.parse(response.body).message).toBe('Método não permitido.');
+  });
+
+  it('GET retorna items vazio e updatedAt null quando o usuário não possui registro no DynamoDB', async () => {
+    const ddbSpy = jest
+      .spyOn(DynamoDBDocumentClient.prototype, 'send')
+      .mockResolvedValueOnce({} as never);
+
+    const response = (await handler(makeEvent('GET'))) as LambdaJsonResponse;
+    const body = JSON.parse(response.body);
+
+    expect(response.statusCode).toBe(200);
+    expect(body.userId).toBe('user-123');
+    expect(body.items).toEqual([]);
+    expect(body.updatedAt).toBeNull();
+    expect(ddbSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('GET retorna items vazio quando Item.items está corrompido (não-array)', async () => {
+    jest
+      .spyOn(DynamoDBDocumentClient.prototype, 'send')
+      .mockResolvedValueOnce({
+        Item: {
+          userId: 'user-123',
+          items: { id: 1, name: 'Corrompido' },
+          updatedAt: '2026-12-21T18:00:00.000Z',
+        },
+      } as never);
+
+    const response = (await handler(makeEvent('GET'))) as LambdaJsonResponse;
+    const body = JSON.parse(response.body);
+
+    expect(response.statusCode).toBe(200);
+    expect(body.items).toEqual([]);
+    expect(body.updatedAt).toBe('2026-12-21T18:00:00.000Z');
+  });
+
+  it('PUT retorna 400 para corpo ausente, items não-array e lista acima de 50 itens', async () => {
+    const ddbSpy = jest.spyOn(DynamoDBDocumentClient.prototype, 'send');
+
+    const missingBody = (await handler(
+      makeEvent('PUT')
+    )) as LambdaJsonResponse;
+    expect(missingBody.statusCode).toBe(400);
+    expect(JSON.parse(missingBody.body).message).toBe('Corpo da requisição ausente.');
+
+    const nonArrayItems = (await handler(
+      makeEvent('PUT', { body: JSON.stringify({ items: 'nao-e-uma-lista' }) })
+    )) as LambdaJsonResponse;
+    expect(nonArrayItems.statusCode).toBe(400);
+    expect(JSON.parse(nonArrayItems.body).message).toBe('O campo "items" deve ser uma lista.');
+
+    const tooManyItems = (await handler(
+      makeEvent('PUT', {
+        body: JSON.stringify({
+          items: Array.from({ length: 51 }, (_, index) => ({
+            id: index + 1,
+            name: `Item ${index + 1}`,
+            price: 10,
+            quantity: 1,
+          })),
+        }),
+      })
+    )) as LambdaJsonResponse;
+    expect(tooManyItems.statusCode).toBe(400);
+    expect(JSON.parse(tooManyItems.body).message).toBe(
+      'O carrinho pode conter no máximo 50 itens.'
+    );
+
+    expect(ddbSpy).not.toHaveBeenCalled();
+  });
+
+  it('PUT retorna 400 para id numérico inválido (0 ou negativo)', async () => {
+    const ddbSpy = jest.spyOn(DynamoDBDocumentClient.prototype, 'send');
+
+    for (const invalidId of [0, -1, 1.5]) {
+      const response = (await handler(
+        makeEvent('PUT', {
+          body: JSON.stringify({
+            items: [{ id: invalidId, name: 'Cadeado', price: 100, quantity: 1 }],
+          }),
+        })
+      )) as LambdaJsonResponse;
+
+      expect(response.statusCode).toBe(400);
+      expect(JSON.parse(response.body).message).toBe(
+        'Um ou mais itens do carrinho possuem dados inválidos.'
+      );
+    }
+
+    expect(ddbSpy).not.toHaveBeenCalled();
+  });
+
+  it('PUT retorna 400 para itens com id duplicado sem chamar PutCommand', async () => {
+    const ddbSpy = jest.spyOn(DynamoDBDocumentClient.prototype, 'send');
+
+    const duplicateNumericId = (await handler(
+      makeEvent('PUT', {
+        body: JSON.stringify({
+          items: [
+            { id: 1, name: 'Capacete', price: 199, quantity: 1 },
+            { id: 1, name: 'Capacete', price: 199, quantity: 2 },
+          ],
+        }),
+      })
+    )) as LambdaJsonResponse;
+    expect(duplicateNumericId.statusCode).toBe(400);
+    expect(JSON.parse(duplicateNumericId.body).message).toBe(
+      'O carrinho não pode conter itens duplicados.'
+    );
+
+    const duplicateStringId = (await handler(
+      makeEvent('PUT', {
+        body: JSON.stringify({
+          items: [
+            { id: '  bc-1  ', name: 'Capacete', price: 199, quantity: 1 },
+            { id: 'bc-1', name: 'Capacete', price: 199, quantity: 2 },
+          ],
+        }),
+      })
+    )) as LambdaJsonResponse;
+    expect(duplicateStringId.statusCode).toBe(400);
+    expect(JSON.parse(duplicateStringId.body).message).toBe(
+      'O carrinho não pode conter itens duplicados.'
+    );
+
+    expect(ddbSpy).not.toHaveBeenCalled();
+  });
+
+  it('retorna 500 quando CARTS_TABLE_NAME não está configurada', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    delete process.env.CARTS_TABLE_NAME;
+
+    const ddbSpy = jest.spyOn(DynamoDBDocumentClient.prototype, 'send');
+    const response = (await handler(makeEvent('GET'))) as LambdaJsonResponse;
+
+    expect(response.statusCode).toBe(500);
+    expect(JSON.parse(response.body).message).toBe('Erro interno ao processar carrinho.');
+    expect(ddbSpy).not.toHaveBeenCalled();
+  });
+
+  it('retorna 500 quando o DynamoDB lança erro', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest
+      .spyOn(DynamoDBDocumentClient.prototype, 'send')
+      .mockRejectedValueOnce(new Error('DynamoDB indisponível') as never);
+
+    const response = (await handler(makeEvent('GET'))) as LambdaJsonResponse;
+
+    expect(response.statusCode).toBe(500);
+    expect(JSON.parse(response.body).message).toBe('Erro interno ao processar carrinho.');
   });
 });
 

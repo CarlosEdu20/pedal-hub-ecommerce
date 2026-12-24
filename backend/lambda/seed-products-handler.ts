@@ -46,9 +46,7 @@ const loadCatalog = (): Product[] => {
 
     const raw = JSON.parse(fs.readFileSync(catalogPath, 'utf-8')) as RawProduct[];
     if ((!Array.isArray(raw) || raw.length === 0)) {
-        throw new Error(
-            'O arquivo products.json está vazio ou o formato está inválido.'
-        );
+        throw new Error('O arquivo products.json está vazio ou o formato está inválido.');
     }
 
     return raw.map((item) => {

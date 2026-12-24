@@ -8,53 +8,53 @@ const DIST_INDEX_PATH = resolve('dist/index.html');
 const KNOWN_BRANDS = ['Caloi', 'Oggi', 'Specialized', 'Rockbros', 'Marcio May', 'Shimano', 'Ducati'];
 
 const slugify = (text) =>
-    String(text ?? '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '');
+  String(text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 
 const escapeHtml = (text) =>
-    String(text ?? '')
-        .replace(/&/g, '&')
-        .replace(/</g, '<')
-        .replace(/>/g, '>')
-        .replace(/"/g, '"')
-        .replace(/'/g, "'");
+  String(text ?? '')
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"')
+    .replace(/'/g, "'");
 
 const formatCurrency = (value = 0) =>
-    Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const normalizeSentence = (text) => {
-    const trimmed = String(text ?? '').trim();
-    if (!trimmed) return '';
-    return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+  const trimmed = String(text ?? '').trim();
+  if (!trimmed) return '';
+  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 };
 
 const toAbsoluteUrl = (pathOrUrl) => {
-    const raw = String(pathOrUrl ?? '').trim();
-    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
-    return `${SITE_URL}${raw.startsWith('/') ? raw : `/${raw}`}`;
+  const raw = String(pathOrUrl ?? '').trim();
+  if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+  return `${SITE_URL}${raw.startsWith('/') ? raw : `/${raw}`}`;
 };
 
 const inferBrand = (product) => {
-    if (product.brand) return product.brand;
-    const text = `${product.name ?? ''} ${product.description ?? ''}`.toLowerCase();
-    return KNOWN_BRANDS.find((brand) => text.includes(brand.toLowerCase())) || 'PedalHub';
+  if (product.brand) return product.brand;
+  const text = `${product.name ?? ''} ${product.description ?? ''}`.toLowerCase();
+  return KNOWN_BRANDS.find((brand) => text.includes(brand.toLowerCase())) || 'PedalHub';
 };
 
 const safeJsonLd = (data) => JSON.stringify(data, null, 2).replace(/</g, '\\u003c');
 
 const renderProductCard = (product) => {
-    const name = escapeHtml(product.name);
-    const description = escapeHtml(normalizeSentence(product.description));
-    const category = escapeHtml(product.category || 'Geral');
-    const image = escapeHtml(product.image || '');
-    const safeId = escapeHtml(String(product.id));
-    const href = `/produtos/${product.slug}.html`;
+  const name = escapeHtml(product.name);
+  const description = escapeHtml(normalizeSentence(product.description));
+  const category = escapeHtml(product.category || 'Geral');
+  const image = escapeHtml(product.image || '');
+  const safeId = escapeHtml(String(product.id));
+  const href = `/produtos/${product.slug}.html`;
 
-    return `
+  return `
       <div class="col">
         <article class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden bg-white">
           <div class="position-relative">
@@ -105,64 +105,64 @@ const renderProductCard = (product) => {
 };
 
 const buildItemListJsonLd = (products) => ({
-    '@context': 'https://schema.org',
-    '@type': 'ItemList',
-    '@id': `${SITE_URL}/#catalog`,
-    name: 'Catálogo de Produtos PedalHub',
-    numberOfItems: products.length,
-    itemListElement: products.map((product, index) => {
-        const productUrl = `${SITE_URL}/produtos/${product.slug}.html`;
-        return {
-            '@type': 'ListItem',
-            position: index + 1,
-            url: productUrl,
-            item: {
-                '@type': 'Product',
-                name: product.name,
-                description: normalizeSentence(product.description),
-                sku: product.sku,
-                category: product.category,
-                brand: { '@type': 'Brand', name: product.brand },
-                image: toAbsoluteUrl(product.image),
-                url: productUrl,
-                offers: {
-                    '@type': 'Offer',
-                    url: productUrl,
-                    priceCurrency: 'BRL',
-                    price: Number(product.price).toFixed(2),
-                    availability: 'https://schema.org/InStock',
-                    itemCondition: 'https://schema.org/NewCondition',
-                    seller: { '@id': `${SITE_URL}/#store` },
-                },
-            },
-        };
-    }),
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  '@id': `${SITE_URL}/#catalog`,
+  name: 'Catálogo de Produtos PedalHub',
+  numberOfItems: products.length,
+  itemListElement: products.map((product, index) => {
+    const productUrl = `${SITE_URL}/produtos/${product.slug}.html`;
+    return {
+      '@type': 'ListItem',
+      position: index + 1,
+      url: productUrl,
+      item: {
+        '@type': 'Product',
+        name: product.name,
+        description: normalizeSentence(product.description),
+        sku: product.sku,
+        category: product.category,
+        brand: { '@type': 'Brand', name: product.brand },
+        image: toAbsoluteUrl(product.image),
+        url: productUrl,
+        offers: {
+          '@type': 'Offer',
+          url: productUrl,
+          priceCurrency: 'BRL',
+          price: Number(product.price).toFixed(2),
+          availability: 'https://schema.org/InStock',
+          itemCondition: 'https://schema.org/NewCondition',
+          seller: { '@id': `${SITE_URL}/#store` },
+        },
+      },
+    };
+  }),
 });
 
 if (!existsSync(DIST_INDEX_PATH)) {
-    console.error('Erro: dist/index.html não encontrado. Execute "npm run build" antes.');
-    process.exit(1);
+  console.error('Erro: dist/index.html não encontrado. Execute "npm run build" antes.');
+  process.exit(1);
 }
 
 const rawProducts = JSON.parse(readFileSync(PRODUCTS_PATH, 'utf-8'));
 const products = rawProducts.map((product) => ({
-    ...product,
-    slug: product.slug || slugify(product.name),
-    brand: inferBrand(product),
-    sku: product.sku || `PEDALHUB-${String(product.id).padStart(3, '0')}`,
+  ...product,
+  slug: product.slug || slugify(product.name),
+  brand: inferBrand(product),
+  sku: product.sku || `PEDALHUB-${String(product.id).padStart(3, '0')}`,
 }));
 
 let indexHtml = readFileSync(DIST_INDEX_PATH, 'utf-8');
 
 const gridRegex = /<section([^>]*id=["']products-grid["'][^>]*)>\s*<\/section>/i;
 if (!gridRegex.test(indexHtml)) {
-    console.error('Erro: <section id="products-grid"> vazio não encontrado em dist/index.html.');
-    process.exit(1);
+  console.error('Erro: <section id="products-grid"> vazio não encontrado em dist/index.html.');
+  process.exit(1);
 }
 
 indexHtml = indexHtml.replace(
-    gridRegex,
-    `<section$1>\n${products.map(renderProductCard).join('\n')}\n    </section>`
+  gridRegex,
+  `<section$1>\n${products.map(renderProductCard).join('\n')}\n    </section>`
 );
 
 const itemListTag = `  <script type="application/ld+json">\n${safeJsonLd(buildItemListJsonLd(products))}\n  </script>\n</head>`;
@@ -172,50 +172,56 @@ writeFileSync(DIST_INDEX_PATH, indexHtml, 'utf-8');
 console.log(`[GEO] Home pré-renderizada com ${products.length} produtos + JSON-LD ItemList.`);
 
 const extractViteCssTag = (html) =>
-    html.match(/<link\b[^>]*href=["']\.?\/assets\/[^"']+\.css["'][^>]*>/i)?.[0] || '';
+  html.match(/<link\b[^>]*href=["']\.?\/assets\/[^"']+\.css["'][^>]*>/i)?.[0] || '';
 
 const buildProductPageHtml = (product, viteCssTag) => {
-    const productUrl = `${SITE_URL}/produtos/${product.slug}.html`;
-    const imageUrl = toAbsoluteUrl(product.image);
-    const description = normalizeSentence(product.description);
+  const productUrl = `${SITE_URL}/produtos/${product.slug}.html`;
+  const imageUrl = toAbsoluteUrl(product.image);
+  const description = normalizeSentence(product.description);
 
-    const jsonLd = {
-        '@context': 'https://schema.org',
-        '@graph': [
-            {
-                '@type': 'BreadcrumbList',
-                itemListElement: [
-                    { '@type': 'ListItem', position: 1, name: 'Início', item: `${SITE_URL}/` },
-                    { '@type': 'ListItem', position: 2, name: product.category, item: `${SITE_URL}/#products-grid` },
-                    { '@type': 'ListItem', position: 3, name: product.name, item: productUrl },
-                ],
-            },
-            {
-                '@type': 'Product',
-                '@id': `${productUrl}#product`,
-                name: product.name,
-                description,
-                sku: product.sku,
-                category: product.category,
-                brand: { '@type': 'Brand', name: product.brand },
-                image: [imageUrl],
-                url: productUrl,
-                offers: {
-                    '@type': 'Offer',
-                    url: productUrl,
-                    priceCurrency: 'BRL',
-                    price: Number(product.price).toFixed(2),
-                    availability: 'https://schema.org/InStock',
-                    itemCondition: 'https://schema.org/NewCondition',
-                    seller: { '@type': 'Store', '@id': `${SITE_URL}/#store`, name: 'PedalHub', url: `${SITE_URL}/` },
-                },
-            },
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Início', item: `${SITE_URL}/` },
+          { '@type': 'ListItem', position: 2, name: product.category, item: `${SITE_URL}/#products-grid` },
+          { '@type': 'ListItem', position: 3, name: product.name, item: productUrl },
         ],
-    };
+      },
+      {
+        '@type': 'Product',
+        '@id': `${productUrl}#product`,
+        name: product.name,
+        description,
+        sku: product.sku,
+        category: product.category,
+        brand: { '@type': 'Brand', name: product.brand },
+        image: [imageUrl],
+        url: productUrl,
+        offers: {
+          '@type': 'Offer',
+          url: productUrl,
+          priceCurrency: 'BRL',
+          price: Number(product.price).toFixed(2),
+          availability: 'https://schema.org/InStock',
+          itemCondition: 'https://schema.org/NewCondition',
+          seller: { '@type': 'Store', '@id': `${SITE_URL}/#store`, name: 'PedalHub', url: `${SITE_URL}/` },
+        },
+      },
+    ],
+  };
 
-    return `<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(product.name)} | PedalHub</title>
+  <meta name="description" content="${escapeHtml(description)}" />
+  <link rel="canonical" href="${escapeHtml(productUrl)}" />
+
   <meta property="og:type" content="product" />
   <meta property="og:locale" content="pt_BR" />
   <meta property="og:site_name" content="PedalHub" />
@@ -226,28 +232,20 @@ const buildProductPageHtml = (product, viteCssTag) => {
   <meta property="og:image:alt" content="${escapeHtml(product.name)}" />
   <meta property="product:price:amount" content="${Number(product.price).toFixed(2)}" />
   <meta property="product:price:currency" content="BRL" />
+
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${escapeHtml(product.name)} | PedalHub" />
   <meta name="twitter:description" content="${escapeHtml(description)}" />
   <meta name="twitter:image" content="${escapeHtml(imageUrl)}" />
+
+  <script type="application/ld+json">
 ${safeJsonLd(jsonLd)}
   </script>
+
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" crossorigin="anonymous" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" crossorigin="anonymous" />
   ${viteCssTag}
   <link rel="icon" href="/images/icons/favicon.webp" type="image/webp" />
-</head>
-<body class="d-flex flex-column min-vh-100 bg-light">
-  <header class="navbar navbar-dark sticky-top py-2">
-    <div class="container px-3 px-md-4 d-flex align-items-center justify-content-between">
-      <a class="navbar-brand d-flex align-items-center gap-2" href="/">
-        <i class="bi bi-bicycle text-warning fs-4" aria-hidden="true"></i>
-        <span class="fw-bold">Pedal<span class="text-warning">Hub</span></span>
-      </a>
-      <a href="/#products-grid" class="btn btn-outline-warning btn-sm rounded-pill px-3 fw-semibold">
-        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Voltar ao catálogo
-      </a>
-    </div>
   </header>
 
   <main class="container flex-grow-1 py-4 py-md-5">
@@ -303,58 +301,58 @@ const productsDir = resolve('dist/produtos');
 mkdirSync(productsDir, { recursive: true });
 
 for (const product of products) {
-    writeFileSync(resolve(productsDir, `${product.slug}.html`), buildProductPageHtml(product, viteCssTag), 'utf-8');
+  writeFileSync(resolve(productsDir, `${product.slug}.html`), buildProductPageHtml(product, viteCssTag), 'utf-8');
 }
 
 console.log(`[GEO] ${products.length} páginas geradas em dist/produtos/.`);
 
 const escapeXml = (text) =>
-    String(text ?? '')
-        .replace(/&/g, '&')
-        .replace(/</g, '<')
-        .replace(/>/g, '>')
-        .replace(/"/g, '"')
-        .replace(/'/g, "'");
+  String(text ?? '')
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"')
+    .replace(/'/g, "'");
 
 // 1. Garante a diretiva Sitemap no dist/robots.txt preservando as regras do public/robots.txt
 const robotsSource = resolve('public/robots.txt');
 let robotsTxt = existsSync(robotsSource)
-    ? readFileSync(robotsSource, 'utf-8').trimEnd()
-    : 'User-agent: *\nAllow: /\nDisallow: /api/';
+  ? readFileSync(robotsSource, 'utf-8').trimEnd()
+  : 'User-agent: *\nAllow: /\nDisallow: /api/';
 
 if (!/^Sitemap:/im.test(robotsTxt)) {
-    robotsTxt += `\n\nSitemap: ${SITE_URL}/sitemap.xml\n`;
+  robotsTxt += `\n\nSitemap: ${SITE_URL}/sitemap.xml\n`;
 } else {
-    robotsTxt += '\n';
+  robotsTxt += '\n';
 }
 writeFileSync(resolve('dist/robots.txt'), robotsTxt, 'utf-8');
 
 // 2. Gera dist/sitemap.xml com home
 const today = new Date().toISOString().split('T')[0];
 const sitemapEntries = [
-    { loc: `${SITE_URL}/`, changefreq: 'weekly', priority: '1.0' },
-    ...(existsSync(resolve('dist/como-fiz.html'))
-        ? [{ loc: `${SITE_URL}/como-fiz.html`, changefreq: 'monthly', priority: '0.5' }]
-        : []),
-    ...products.map((product) => ({
-        loc: `${SITE_URL}/produtos/${product.slug}.html`,
-        changefreq: 'weekly',
-        priority: '0.9',
-    })),
+  { loc: `${SITE_URL}/`, changefreq: 'weekly', priority: '1.0' },
+  ...(existsSync(resolve('dist/como-fiz.html'))
+    ? [{ loc: `${SITE_URL}/como-fiz.html`, changefreq: 'monthly', priority: '0.5' }]
+    : []),
+  ...products.map((product) => ({
+    loc: `${SITE_URL}/produtos/${product.slug}.html`,
+    changefreq: 'weekly',
+    priority: '0.9',
+  })),
 ];
 
 const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${sitemapEntries
-        .map(
-            (entry) => `  <url>
+    .map(
+      (entry) => `  <url>
     <loc>${escapeXml(entry.loc)}</loc>
     <lastmod>${today}</lastmod>
     <changefreq>${entry.changefreq}</changefreq>
     <priority>${entry.priority}</priority>
   </url>`
-        )
-        .join('\n')}
+    )
+    .join('\n')}
 </urlset>
 `;
 writeFileSync(resolve('dist/sitemap.xml'), sitemapXml, 'utf-8');
@@ -362,20 +360,20 @@ writeFileSync(resolve('dist/sitemap.xml'), sitemapXml, 'utf-8');
 // 3. Gera dist/llms.txt em Markdown limpo para os agentes de IA
 const byCategory = new Map();
 for (const product of products) {
-    const list = byCategory.get(product.category) || [];
-    list.push(product);
-    byCategory.set(product.category, list);
+  const list = byCategory.get(product.category) || [];
+  list.push(product);
+  byCategory.set(product.category, list);
 }
 
 const catalogMarkdown = [...byCategory.entries()]
-    .map(([category, items]) => {
-        const lines = items.map(
-            (item) =>
-                `- [${item.name}](${SITE_URL}/produtos/${item.slug}.html) — ${formatCurrency(item.price)} (Marca: ${item.brand}, SKU: ${item.sku}): ${normalizeSentence(item.description)}`
-        );
-        return `### ${category}\n${lines.join('\n')}`;
-    })
-    .join('\n\n');
+  .map(([category, items]) => {
+    const lines = items.map(
+      (item) =>
+        `- [${item.name}](${SITE_URL}/produtos/${item.slug}.html) — ${formatCurrency(item.price)} (Marca: ${item.brand}, SKU: ${item.sku}): ${normalizeSentence(item.description)}`
+    );
+    return `### ${category}\n${lines.join('\n')}`;
+  })
+  .join('\n\n');
 
 const llmsTxt = `# PedalHub
 

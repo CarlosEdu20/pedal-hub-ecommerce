@@ -12,7 +12,17 @@ const HTML_ENTITIES: Record<string, string> = {
 };
 
 export const escapeHtml = (text: string): string =>
-  text.replace(/[&<>"']/g, (char) => HTML_ENTITIES[char] ?? char);
+  String(text ?? '').replace(/[&<>"']/g, (char) => HTML_ENTITIES[char] ?? char);
+
+// Aceita apenas os caminhos relativos ou URLs http(s), sempre escapando para atributos HTML
+const sanitizeImageUrl = (url?: string, fallback: string = FALLBACK_IMAGE): string => {
+  const candidate = typeof url === 'string' ? url.trim() : '';
+  const isValid =
+    candidate.startsWith('/') ||
+    candidate.startsWith('http://') ||
+    candidate.startsWith('https://');
+  return escapeHtml(isValid ? candidate : fallback);
+};
 
 // Utilitário para formatar moeda com segurança
 export const formatCurrency = (value: number = 0): string => {
@@ -44,7 +54,8 @@ export const renderProducts = (products: Product[]): void => {
       const name = escapeHtml(product.name);
       const description = escapeHtml(product.description || '');
       const category = escapeHtml(product.category || 'Geral');
-      const image = escapeHtml(product.image || FALLBACK_IMAGE);
+      const image = sanitizeImageUrl(product.image);
+      const safeProductId = escapeHtml(String(product.id));
 
       return `
       <div class="col">
@@ -52,9 +63,8 @@ export const renderProducts = (products: Product[]): void => {
           <div class="position-relative">
             <img
               src="${image}"
-              class="card-img-top object-fit-cover"
+              class="card-img-top product-card-img object-fit-cover"
               alt="${name}"
-              style="height: 320px;"
               loading="lazy"
               decoding="async"
               width="600"
@@ -66,20 +76,20 @@ export const renderProducts = (products: Product[]): void => {
           </div>
 
           <div class="card-body d-flex flex-column p-4">
-            <h5 class="card-title fw-bold text-dark mb-2 fs-6">${name}</h5>
+            <h2 class="card-title fw-bold text-dark mb-2 fs-6">${name}</h2>
             <p class="card-text text-secondary small flex-grow-1 mb-3">${description}</p>
 
             <div class="d-flex justify-content-between align-items-center mt-auto pt-3 border-top border-light-subtle">
               <div>
-                <small class="text-secondary d-block" style="font-size: 0.75rem;">Preço</small>
+                <small class="text-secondary small-font-75 d-block">Preço</small>
                 <span class="fs-5 fw-bold text-dark">${formatCurrency(price)}</span>
               </div>
               <button
                 class="btn btn-warning text-dark fw-semibold rounded-pill px-3 py-2 btn-add-cart d-flex align-items-center gap-1 shadow-sm"
-                data-id="${product.id}"
+                data-id="${safeProductId}"
                 type="button"
               >
-                <i class="bi bi-cart-plus"></i>
+                <i class="bi bi-cart-plus" aria-hidden="true"></i>
                 <span>Comprar</span>
               </button>
             </div>
@@ -95,25 +105,20 @@ export const renderCart = (cart: CartItem[]): void => {
   const cartItemsContainer = document.getElementById('cart-items');
   const cartTotalElement = document.getElementById('cart-total');
   const cartCountElement = document.getElementById('cart-count');
-  const btnCheckout = document.getElementById(
-    'btn-checkout'
-  ) as HTMLButtonElement | null;
+  const btnCheckout = document.getElementById('btn-checkout') as HTMLButtonElement | null;
   const modalCheckoutTotal = document.getElementById('modal-checkout-total');
 
   const totalCount = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const totalPrice = cart.reduce(
-    (sum, item) => sum + item.product.price * item.quantity,
-    0
-  );
+  const totalPrice = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
   const formattedTotal = formatCurrency(totalPrice);
 
-  // 1. Atualiza badge no cabeçalho
+  // 1. Atualiza o badge no cabeçalho
   if (cartCountElement) {
     cartCountElement.textContent = totalCount.toString();
     cartCountElement.classList.toggle('d-none', totalCount === 0);
   }
 
-  // 2. Atualiza os totais (no offcanvas e no modal)
+  // 2. Atualiza os totais no offcanvas e no modal
   if (cartTotalElement) cartTotalElement.textContent = formattedTotal;
   if (modalCheckoutTotal) modalCheckoutTotal.textContent = formattedTotal;
 
@@ -128,7 +133,7 @@ export const renderCart = (cart: CartItem[]): void => {
   if (cart.length === 0) {
     cartItemsContainer.innerHTML = `
       <div class="cart-empty-message text-center py-5 text-muted">
-        <i class="bi bi-cart-x fs-1 d-block mb-2 text-secondary"></i>
+        <i class="bi bi-cart-x fs-1 d-block mb-2 text-secondary" aria-hidden="true"></i>
         Seu carrinho está vazio
       </div>
     `;
@@ -139,7 +144,8 @@ export const renderCart = (cart: CartItem[]): void => {
   cartItemsContainer.innerHTML = cart
     .map(({ product, quantity }) => {
       const name = escapeHtml(product.name);
-      const image = escapeHtml(product.image || FALLBACK_IMAGE);
+      const image = sanitizeImageUrl(product.image);
+      const safeProductId = escapeHtml(String(product.id));
 
       return `
       <div class="card mb-3 border-0 bg-light w-100">
@@ -147,13 +153,14 @@ export const renderCart = (cart: CartItem[]): void => {
           <img
             src="${image}"
             alt="${name}"
-            class="rounded object-fit-cover flex-shrink-0"
-            style="width: 50px; height: 50px;"
+            class="cart-item-thumb rounded object-fit-cover flex-shrink-0"
+            width="50"
+            height="50"
             decoding="async"
           >
 
           <div class="flex-grow-1 min-w-0 overflow-hidden">
-            <h6 class="mb-0 text-truncate small fw-bold" title="${name}">${name}</h6>
+            <div class="mb-0 text-truncate small fw-bold" title="${name}">${name}</div>
             <span class="text-muted small">${formatCurrency(product.price)}</span>
 
             <div class="d-flex align-items-center gap-2 mt-1">
@@ -161,7 +168,7 @@ export const renderCart = (cart: CartItem[]): void => {
                 type="button"
                 class="btn btn-outline-secondary btn-sm px-2 py-0"
                 data-action="decrease"
-                data-id="${product.id}"
+                data-id="${safeProductId}"
                 aria-label="Diminuir quantidade de ${name}"
               >-</button>
               <span class="small fw-bold px-1">${quantity}</span>
@@ -169,7 +176,7 @@ export const renderCart = (cart: CartItem[]): void => {
                 type="button"
                 class="btn btn-outline-secondary btn-sm px-2 py-0"
                 data-action="increase"
-                data-id="${product.id}"
+                data-id="${safeProductId}"
                 aria-label="Aumentar quantidade de ${name}"
               >+</button>
             </div>
@@ -179,11 +186,11 @@ export const renderCart = (cart: CartItem[]): void => {
             type="button"
             class="btn btn-link text-danger p-1 flex-shrink-0 ms-auto"
             data-action="remove"
-            data-id="${product.id}"
+            data-id="${safeProductId}"
             title="Remover item"
             aria-label="Remover ${name} do carrinho"
           >
-            <i class="bi bi-trash fs-5 pe-none"></i>
+            <i class="bi bi-trash fs-5 pe-none" aria-hidden="true"></i>
           </button>
         </div>
       </div>
@@ -206,11 +213,7 @@ const getOrderStatusInfo = (
   status?: string
 ): { label: string; badgeClass: string; icon: string } => {
   const normalized = (status ?? '').toUpperCase();
-  if (
-    normalized.includes('CONFIRM') ||
-    normalized.includes('PROCESSED') ||
-    normalized.includes('PAID')
-  ) {
+  if (normalized.includes('CONFIRM') || normalized.includes('PROCESSED') || normalized.includes('PAID')) {
     return {
       label: 'Confirmado',
       badgeClass:
@@ -232,19 +235,6 @@ const getOrderStatusInfo = (
       'bg-warning bg-opacity-25 text-warning border border-warning border-opacity-50',
     icon: 'bi-clock-history',
   };
-};
-
-const findProductImage = (
-  products: Product[],
-  productId: string,
-  productName: string
-): string => {
-  const matched = products.find(
-    (p) =>
-      String(p.id) === String(productId) ||
-      p.name.toLowerCase() === productName.toLowerCase()
-  );
-  return matched?.image ?? '';
 };
 
 export const renderProductsError = (message: string): void => {
@@ -289,77 +279,110 @@ export const renderOrders = (orders: Order[], products: Product[]): void => {
   const container = document.getElementById('orders-list');
   if (!container) return;
 
-  if (orders.length === 0) {
+  if (!orders || orders.length === 0) {
     container.innerHTML = `
       <div class="text-center py-5 text-white-50">
-        <i class="bi bi-bag-x fs-1 d-block mb-2 text-warning opacity-75"></i>
+        <i class="bi bi-bag-x fs-1 d-block mb-2 text-warning opacity-75" aria-hidden="true"></i>
         <p class="mb-0 text-light">Você ainda não realizou nenhum pedido.</p>
       </div>
     `;
     return;
   }
 
+  const imageById = new Map<string, string>();
+  const imageByName = new Map<string, string>();
+  (Array.isArray(products) ? products : []).forEach((product) => {
+    const image = product.image ?? '';
+    imageById.set(String(product.id), image);
+    imageByName.set(product.name.toLowerCase(), image);
+  });
+
   container.innerHTML = orders
     .map((order) => {
       const statusInfo = getOrderStatusInfo(order.status);
+      const rawOrderId = String(order.orderId ?? '');
+      const safeOrderId = escapeHtml(rawOrderId);
+      const shortId = escapeHtml(rawOrderId.slice(0, 8).toUpperCase());
+      const items = Array.isArray(order.items) ? order.items : [];
+      const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
+      const isSingleItemOrder =
+        items.length === 1 &&
+        Math.abs((order.total ?? 0) - items[0].price * items[0].quantity) < 0.01;
 
-      const itemsHtml = order.items
+      const itemsHtml = items
         .map((item) => {
-          const imageUrl = findProductImage(products, item.productId, item.name);
+          const imageUrl =
+            imageById.get(String(item.productId)) ??
+            imageByName.get(item.name.toLowerCase()) ??
+            '';
+          const thumbImage = sanitizeImageUrl(imageUrl, '');
           const safeName = escapeHtml(item.name);
-          const thumbHtml = imageUrl
-            ? `<img src="${escapeHtml(imageUrl)}" alt="${safeName}"
-                class="rounded-3 flex-shrink-0 border border-secondary border-opacity-50 bg-white"
-                style="width: 56px; height: 56px; object-fit: cover;" loading="lazy">`
-            : `<div class="rounded-3 flex-shrink-0 border border-secondary border-opacity-50 d-flex align-items-center justify-content-center bg-secondary bg-opacity-25 text-warning"
-                style="width: 56px; height: 56px;">
-                <i class="bi bi-bicycle fs-4"></i>
+          const thumbHtml = thumbImage
+            ? `<img src="${thumbImage}" alt="${safeName}"
+                class="order-item-thumb rounded-3 flex-shrink-0 border border-secondary border-opacity-50 bg-white" loading="lazy">`
+            : `<div class="order-item-thumb rounded-3 flex-shrink-0 border border-secondary border-opacity-50 d-flex align-items-center justify-content-center bg-secondary bg-opacity-25 text-warning">
+                <i class="bi bi-bicycle fs-4" aria-hidden="true"></i>
               </div>`;
 
+          const quantityDetail =
+            item.quantity === 1
+              ? '1 unidade'
+              : item.quantity > 1
+                ? `${item.quantity}x • ${formatCurrency(item.price)} cada`
+                : '';
+          const itemRowClass = isSingleItemOrder
+            ? 'd-flex align-items-center justify-content-between gap-3 py-1'
+            : 'd-flex align-items-center justify-content-between gap-3 py-2 border-bottom border-secondary border-opacity-25';
+          const itemPriceHtml = isSingleItemOrder
+            ? `<span class="fs-5 fw-bold text-warning text-nowrap">${formatCurrency(order.total)}</span>`
+            : `<span class="fw-semibold text-light text-nowrap">${formatCurrency(item.price * item.quantity)}</span>`;
+
           return `
-            <li class="d-flex align-items-center justify-content-between gap-3 py-2 border-bottom border-secondary border-opacity-25">
+            <li class="${itemRowClass}">
               <div class="d-flex align-items-center gap-3 min-w-0">
                 ${thumbHtml}
                 <div class="min-w-0">
                   <div class="fw-semibold text-white text-truncate">${safeName}</div>
-                  <div class="small text-white-50">
-                    ${item.quantity}x • ${formatCurrency(item.price)} cada
-                  </div>
+                  ${quantityDetail ? `<div class="small text-white-50">${quantityDetail}</div>` : ''}
                 </div>
               </div>
-              <span class="fw-semibold text-light text-nowrap">
-                ${formatCurrency(item.price * item.quantity)}
-              </span>
+              ${itemPriceHtml}
             </li>
           `;
         })
         .join('');
 
+      const footerHtml = isSingleItemOrder
+        ? ''
+        : `
+            <div class="d-flex justify-content-between align-items-center pt-1">
+              <span class="text-white-50 fw-semibold">Total (${totalUnits} ${totalUnits === 1 ? 'item' : 'itens'})</span>
+              <span class="fs-5 fw-bold text-warning">${formatCurrency(order.total)}</span>
+            </div>
+          `;
+
       return `
-        <div class="card text-light border border-secondary border-opacity-50 rounded-4 mb-3 overflow-hidden" style="background-color: #1c2128;">
-          <div class="card-header border-bottom border-secondary border-opacity-25 d-flex flex-wrap justify-content-between align-items-center gap-2 py-3 px-3 px-sm-4" style="background-color: #222831;">
+        <div class="card order-card text-light border border-secondary border-opacity-50 rounded-4 mb-3 overflow-hidden">
+          <div class="card-header order-card-header border-bottom border-secondary border-opacity-25 d-flex flex-wrap justify-content-between align-items-center gap-2 py-3 px-3 px-sm-4">
             <div class="min-w-0">
               <div class="small text-white-50">Protocolo</div>
-              <div class="fw-bold text-warning font-monospace small text-break">#${escapeHtml(order.orderId)}</div>
+              <div class="fw-bold text-warning font-monospace small text-break" title="#${safeOrderId}">#${shortId}</div>
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
               <span class="small text-white-50">
-                <i class="bi bi-calendar3 me-1"></i>${formatOrderDate(order.createdAt)}
+                <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>${escapeHtml(formatOrderDate(order.createdAt))}
               </span>
               <span class="badge rounded-pill px-3 py-2 d-inline-flex align-items-center gap-1 ${statusInfo.badgeClass}">
-                <i class="bi ${statusInfo.icon}"></i>
+                <i class="bi ${statusInfo.icon}" aria-hidden="true"></i>
                 ${escapeHtml(statusInfo.label)}
               </span>
             </div>
           </div>
           <div class="card-body px-3 px-sm-4 py-3">
-            <ul class="list-unstyled mb-3">
+            <ul class="list-unstyled ${isSingleItemOrder ? 'mb-0' : 'mb-3'}">
               ${itemsHtml || '<li class="small text-white-50">Sem itens detalhados.</li>'}
             </ul>
-            <div class="d-flex justify-content-between align-items-center pt-1">
-              <span class="text-white-50 fw-semibold">Total do pedido</span>
-              <span class="fs-5 fw-bold text-warning">${formatCurrency(order.total)}</span>
-            </div>
+            ${footerHtml}
           </div>
         </div>
       `;

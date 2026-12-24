@@ -1,12 +1,6 @@
-const COGNITO_DOMAIN = (
-  (import.meta.env.VITE_COGNITO_DOMAIN as string | undefined) ?? ''
-)
-  .trim()
-  .replace(/\/+$/, '');
+const COGNITO_DOMAIN = ((import.meta.env.VITE_COGNITO_DOMAIN as string | undefined) ?? '').trim().replace(/\/+$/, '');
 
-const CLIENT_ID = (
-  (import.meta.env.VITE_COGNITO_CLIENT_ID as string | undefined) ?? ''
-).trim();
+const CLIENT_ID = ((import.meta.env.VITE_COGNITO_CLIENT_ID as string | undefined) ?? '').trim();
 
 const TOKENS_KEY = 'pedalhub_auth_tokens';
 const VERIFIER_KEY = 'pedalhub_pkce_verifier';
@@ -33,12 +27,41 @@ export interface AuthUser {
 }
 
 let refreshPromise: Promise<StoredTokens | null> | null = null;
+let sessionEpoch = 0;
+
+async function fetchWithTimeout(
+  input: string,
+  init: RequestInit,
+  timeoutMs = 15000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+function isValidTokenResponse(data: unknown): data is TokenEndpointResponse {
+  if (!data || typeof data !== 'object') return false;
+
+  const candidate = data as Partial<TokenEndpointResponse>;
+  return (
+    typeof candidate.id_token === 'string' &&
+    candidate.id_token.length > 0 &&
+    typeof candidate.access_token === 'string' &&
+    candidate.access_token.length > 0 &&
+    typeof candidate.expires_in === 'number' &&
+    Number.isFinite(candidate.expires_in) &&
+    candidate.expires_in > 0
+  );
+}
 
 function assertAuthConfig(): void {
   if (!COGNITO_DOMAIN || !CLIENT_ID) {
-    throw new Error(
-      'Configuração do Cognito ausente. Verifique VITE_COGNITO_DOMAIN e VITE_COGNITO_CLIENT_ID.'
-    );
+    throw new Error('Configuração do Cognito ausente. Verifique o VITE_COGNITO_DOMAIN e o VITE_COGNITO_CLIENT_ID.');
   }
 }
 
@@ -93,9 +116,13 @@ function getStoredTokens(): StoredTokens | null {
     const parsed = JSON.parse(raw) as Partial<StoredTokens>;
     if (
       typeof parsed.idToken !== 'string' ||
+      parsed.idToken.length === 0 ||
       typeof parsed.accessToken !== 'string' ||
-      typeof parsed.expiresAt !== 'number'
+      parsed.accessToken.length === 0 ||
+      typeof parsed.expiresAt !== 'number' ||
+      !Number.isFinite(parsed.expiresAt)
     ) {
+      localStorage.removeItem(TOKENS_KEY);
       return null;
     }
 
@@ -109,6 +136,7 @@ function getStoredTokens(): StoredTokens | null {
       expiresAt: parsed.expiresAt,
     };
   } catch {
+    localStorage.removeItem(TOKENS_KEY);
     return null;
   }
 }
@@ -118,6 +146,7 @@ function saveTokens(tokens: StoredTokens): void {
 }
 
 export function clearLocalSession(): void {
+  sessionEpoch += 1;
   localStorage.removeItem(TOKENS_KEY);
   sessionStorage.removeItem(VERIFIER_KEY);
   sessionStorage.removeItem(STATE_KEY);
@@ -126,6 +155,12 @@ export function clearLocalSession(): void {
 // Redireciona para o Managed Login do Cognito com PKCE
 export async function login(): Promise<void> {
   assertAuthConfig();
+
+  if (!window.crypto?.subtle) {
+    throw new Error(
+      'O login requer HTTPS ou localhost para gerar o desafio PKCE com Web Crypto.'
+    );
+  }
 
   const verifier = generateRandomString(32);
   const state = generateRandomString(16);
@@ -156,11 +191,7 @@ export async function handleAuthCallback(): Promise<boolean> {
   const error = url.searchParams.get('error');
 
   if (error) {
-    console.error(
-      'Erro no retorno do Cognito:',
-      error,
-      url.searchParams.get('error_description')
-    );
+    console.error('Erro no retorno do Cognito:', error, url.searchParams.get('error_description'));
     window.history.replaceState({}, document.title, url.pathname);
     return false;
   }
@@ -176,7 +207,7 @@ export async function handleAuthCallback(): Promise<boolean> {
   sessionStorage.removeItem(VERIFIER_KEY);
   window.history.replaceState({}, document.title, url.pathname);
 
-  if (!verifier || !expectedState || !state || state !== expectedState) {
+  if ((!verifier || !expectedState) || (!state || state !== expectedState)) {
     console.error('Validação de estado/PKCE falhou.');
     return false;
   }
@@ -189,36 +220,47 @@ export async function handleAuthCallback(): Promise<boolean> {
     code_verifier: verifier,
   });
 
-  const response = await fetch(`${COGNITO_DOMAIN}/oauth2/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
+  try {
+    const response = await fetchWithTimeout(`${COGNITO_DOMAIN}/oauth2/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
 
-  if (!response.ok) {
-    console.error('Falha ao trocar code por token:', await response.text());
+    if (!response.ok) {
+      console.error('Falha ao trocar code por token:', await response.text());
+      return false;
+    }
+
+    const data: unknown = await response.json();
+    if (!isValidTokenResponse(data)) {
+      console.error('Resposta inválida ao trocar code por token.');
+      return false;
+    }
+
+    saveTokens({
+      idToken: data.id_token,
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token,
+      expiresAt: Date.now() + data.expires_in * 1000,
+    });
+
+    return true;
+  } catch (error) {
+    console.error('Erro ao trocar code por token:', error);
     return false;
   }
-
-  const data = (await response.json()) as TokenEndpointResponse;
-
-  saveTokens({
-    idToken: data.id_token,
-    accessToken: data.access_token,
-    refreshToken: data.refresh_token,
-    expiresAt: Date.now() + data.expires_in * 1000,
-  });
-
-  return true;
 }
 
-// Renova os tokens usando refresh_token quando próximo de expirar
+// Renova os tokens usando o refresh_token quando próximo de expirar
 async function refreshSession(
   refreshToken: string
 ): Promise<StoredTokens | null> {
   if (refreshPromise) return refreshPromise;
 
   refreshPromise = (async () => {
+    const epochAtStart = sessionEpoch;
+
     try {
       assertAuthConfig();
 
@@ -228,18 +270,26 @@ async function refreshSession(
         refresh_token: refreshToken,
       });
 
-      const response = await fetch(`${COGNITO_DOMAIN}/oauth2/token`, {
+      const response = await fetchWithTimeout(`${COGNITO_DOMAIN}/oauth2/token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString(),
       });
 
       if (!response.ok) {
-        clearLocalSession();
+        if (response.status === 400 || response.status === 401 || response.status === 403) {
+          clearLocalSession();
+        }
         return null;
       }
 
-      const data = (await response.json()) as TokenEndpointResponse;
+      const data: unknown = await response.json();
+      if (!isValidTokenResponse(data)) {
+        console.error('Resposta inválida ao renovar sessão.');
+        return null;
+      }
+
+      if (epochAtStart !== sessionEpoch) return null;
 
       const updated: StoredTokens = {
         idToken: data.id_token,
@@ -283,6 +333,11 @@ export async function getAuthToken(): Promise<string | null> {
 export function getCurrentUser(): AuthUser | null {
   const tokens = getStoredTokens();
   if (!tokens) return null;
+
+  if (!tokens.refreshToken && Date.now() >= tokens.expiresAt) {
+    clearLocalSession();
+    return null;
+  }
 
   const payload = decodeJwtPayload(tokens.idToken);
   if (!payload || typeof payload.sub !== 'string') return null;

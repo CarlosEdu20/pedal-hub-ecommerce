@@ -1,16 +1,52 @@
 import { clearLocalSession, getAuthToken } from './auth';
-import type {
-  ApiCartItem,
-  CartResponse,
-  CreateOrderRequest,
-  CreateOrderResponse,
-  Order,
-  OrdersResponse,
-  Product,
-} from './types';
+import type { ApiCartItem, CartResponse, CreateOrderRequest, CreateOrderResponse, Order, OrdersResponse, Product } from './types';
+
+const RATE_LIMIT_MESSAGE = 'Muitas requisições em sequência. Aguarde alguns segundos e tente novamente.';
+
+export class ApiError extends Error {
+  status?: number;
+  isAuthError?: boolean;
+
+  constructor(message: string, status?: number, isAuthError?: boolean) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.isAuthError = isAuthError;
+  }
+}
 
 interface ApiErrorBody {
   message?: string;
+}
+
+function toSafeNumber(value: unknown, fallback = 0): number {
+  if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) {
+    return fallback;
+  }
+
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+async function fetchWithTimeout(
+  input: string,
+  init?: RequestInit,
+  timeoutMs = 15000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new ApiError('Tempo limite excedido ao conectar com o servidor. Tente novamente.');
+    }
+    throw error;
+  }
+  finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 async function parseJson<T>(response: Response): Promise<T | null> {
@@ -24,7 +60,7 @@ async function authFetch(
   const token = await getAuthToken();
 
   if (!token) {
-    throw new Error('Você precisa estar logado para realizar esta ação.');
+    throw new ApiError('Você precisa estar logado para realizar esta ação.', 401, true);
   }
 
   const headers = new Headers(init.headers);
@@ -34,14 +70,14 @@ async function authFetch(
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(input, {
+  const response = await fetchWithTimeout(input, {
     ...init,
     headers,
   });
 
   if (response.status === 401) {
     clearLocalSession();
-    throw new Error('Sua sessão expirou. Faça login novamente.');
+    throw new ApiError('Sua sessão expirou. Faça login novamente.', 401, true);
   }
 
   return response;
@@ -55,36 +91,42 @@ async function authRequestJson<T>(
   const response = await authFetch(input, init);
   const data = await parseJson<T & ApiErrorBody>(response);
 
+  if (response.status === 429) {
+    throw new ApiError(RATE_LIMIT_MESSAGE, 429);
+  }
+
   if (!response.ok) {
-    throw new Error(data?.message || `${fallbackError}: ${response.status}`);
+    throw new ApiError(data?.message || `${fallbackError}: ${response.status}`, response.status);
   }
 
   if (data === null) {
-    throw new Error(`${fallbackError}: resposta inválida do servidor.`);
+    throw new ApiError(`${fallbackError}: resposta inválida do servidor.`, response.status);
   }
 
   return data;
 }
 
 export async function fetchProducts(): Promise<Product[]> {
-  const response = await fetch('/api/products');
+  const response = await fetchWithTimeout('/api/products');
   const data = await parseJson<Product[] | ApiErrorBody>(response);
+
+  if (response.status === 429) {
+    throw new ApiError(RATE_LIMIT_MESSAGE, 429);
+  }
 
   if (!response.ok) {
     const message = data && !Array.isArray(data) ? data.message : undefined;
-    throw new Error(
-      message || `Falha ao carregar catálogo: ${response.status}`
-    );
+    throw new ApiError(message || `Falha ao carregar catálogo: ${response.status}`, response.status);
   }
 
   if (!Array.isArray(data)) {
-    return [];
+    throw new ApiError('Resposta inválida ao carregar catálogo.', response.status);
   }
 
   return data.map((product) => ({
     ...product,
-    id: Number(product.id),
-    price: Number(product.price),
+    id: toSafeNumber(product.id),
+    price: toSafeNumber(product.price),
   }));
 }
 
@@ -95,11 +137,15 @@ export async function fetchCart(): Promise<ApiCartItem[]> {
     'Falha ao carregar carrinho'
   );
 
-  return (data.items ?? []).map((item) => ({
+  if (!Array.isArray(data.items)) {
+    throw new ApiError('Resposta inválida ao carregar carrinho.');
+  }
+
+  return data.items.map((item) => ({
     ...item,
-    id: Number(item.id),
-    price: Number(item.price),
-    quantity: Number(item.quantity),
+    id: toSafeNumber(item.id),
+    price: toSafeNumber(item.price),
+    quantity: toSafeNumber(item.quantity, 1),
   }));
 }
 
@@ -117,11 +163,13 @@ export async function saveCart(items: ApiCartItem[]): Promise<CartResponse> {
 export async function clearCart(): Promise<void> {
   const response = await authFetch('/api/cart', { method: 'DELETE' });
 
+  if (response.status === 429) {
+    throw new ApiError(RATE_LIMIT_MESSAGE, 429);
+  }
+
   if (!response.ok) {
     const data = await parseJson<ApiErrorBody>(response);
-    throw new Error(
-      data?.message || `Falha ao limpar carrinho: ${response.status}`
-    );
+    throw new ApiError(data?.message || `Falha ao limpar carrinho: ${response.status}`, response.status);
   }
 }
 
@@ -139,7 +187,7 @@ export async function createOrder(
 
   return {
     ...data,
-    total: Number(data.total ?? 0),
+    total: toSafeNumber(data.total, 0),
   };
 }
 
@@ -150,13 +198,19 @@ export async function fetchOrders(): Promise<Order[]> {
     'Falha ao carregar pedidos'
   );
 
-  return (data.orders ?? []).map((order) => ({
+  if (!Array.isArray(data.orders)) {
+    throw new ApiError('Resposta inválida ao carregar pedidos.');
+  }
+
+  return data.orders.map((order) => ({
     ...order,
-    total: Number(order.total ?? 0),
-    items: (order.items ?? []).map((item) => ({
-      ...item,
-      price: Number(item.price ?? 0),
-      quantity: Number(item.quantity ?? 1),
-    })),
+    total: toSafeNumber(order.total, 0),
+    items: Array.isArray(order.items)
+      ? order.items.map((item) => ({
+        ...item,
+        price: toSafeNumber(item.price, 0),
+        quantity: toSafeNumber(item.quantity, 1),
+      }))
+      : [],
   }));
 }

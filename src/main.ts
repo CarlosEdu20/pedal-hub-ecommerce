@@ -1,31 +1,9 @@
 import type { ApiCartItem, CartItem, Product } from './types';
-import {
-  formatCurrency,
-  renderCart,
-  renderOrders,
-  renderOrdersError,
-  renderOrdersLoading,
-  renderProducts,
-  renderProductsError,
-} from './dom';
+import { formatCurrency, renderCart, renderOrders, renderOrdersError, renderOrdersLoading, renderProducts, renderProductsError } from './dom';
 
-import {
-  clearCart,
-  createOrder,
-  fetchCart,
-  fetchOrders,
-  fetchProducts,
-  saveCart,
-} from './api';
+import { ApiError, clearCart, createOrder, fetchCart, fetchOrders, fetchProducts, saveCart } from './api';
 
-import {
-  getAuthToken,
-  getCurrentUser,
-  handleAuthCallback,
-  login,
-  logout,
-  type AuthUser,
-} from './auth';
+import { getAuthToken, getCurrentUser, handleAuthCallback, login, logout, type AuthUser } from './auth';
 
 // Tipagem leve para o bundle global do Bootstrap 5
 interface BootstrapInstance {
@@ -40,6 +18,9 @@ interface BootstrapNamespace {
   };
   Offcanvas: {
     getInstance: (el: Element) => BootstrapInstance | null;
+    getOrCreateInstance: (el: Element) => BootstrapInstance;
+  };
+  Toast: {
     getOrCreateInstance: (el: Element) => BootstrapInstance;
   };
 }
@@ -81,6 +62,23 @@ const hideOffcanvas = (element: HTMLElement | null): void => {
   }
 };
 
+const showToast = (message: string): void => {
+  const toastEl = document.getElementById('cartToast');
+  const toastMessage = document.getElementById('toast-message');
+  if (!toastEl || !toastMessage) return;
+
+  toastMessage.textContent = message;
+
+  const bs = getBootstrap();
+  if (bs?.Toast) {
+    bs.Toast.getOrCreateInstance(toastEl).show();
+    return;
+  }
+
+  toastEl.classList.add('show');
+  window.setTimeout(() => toastEl.classList.remove('show'), 3000);
+};
+
 // 1. Estado da aplicação
 let allProducts: Product[] = [];
 let cart: CartItem[] = [];
@@ -115,15 +113,32 @@ const renderAuthUI = (): void => {
   }
 };
 
-const handleExpiredSession = async (): Promise<boolean> => {
-  const token = await getAuthToken();
+const handleExpiredSession = async (error?: unknown): Promise<boolean> => {
+  const isAuthError = error instanceof ApiError && error.isAuthError === true;
+  const token = isAuthError ? null : await getAuthToken();
   if (token) return false;
 
   currentUser = null;
   cart = [];
   renderAuthUI();
   renderCart(cart);
+  hideModal(document.getElementById('checkoutModal'));
+  hideModal(document.getElementById('ordersModal'));
   return true;
+};
+
+const startLogin = async (): Promise<void> => {
+  try {
+    await login();
+  } catch (error) {
+    sessionStorage.removeItem(PENDING_PRODUCT_KEY);
+    console.error('Erro ao iniciar login:', error);
+    showToast(
+      error instanceof Error
+        ? error.message
+        : 'Não foi possível iniciar o login. Tente novamente em instantes.'
+    );
+  }
 };
 
 const setupAuthListeners = (): void => {
@@ -131,7 +146,7 @@ const setupAuthListeners = (): void => {
   const logoutBtn = document.getElementById('btn-logout');
 
   loginBtn?.addEventListener('click', () => {
-    void login();
+    void startLogin();
   });
 
   logoutBtn?.addEventListener('click', () => {
@@ -194,9 +209,13 @@ const syncCartWithBackend = async (silent = false): Promise<void> => {
     } while (hasPendingCartSync);
   } catch (error) {
     console.error('Erro ao sincronizar carrinho:', error);
-    const expired = await handleExpiredSession();
-    if (expired && !silent) {
-      alert('Sua sessão expirou. Faça login novamente para salvar seu carrinho.');
+    const expired = await handleExpiredSession(error);
+    if (!silent) {
+      showToast(
+        expired
+          ? 'Sua sessão expirou. Faça login novamente para salvar seu carrinho.'
+          : 'Não foi possível sincronizar seu carrinho. Tente novamente em instantes.'
+      );
     }
   } finally {
     isSyncingCart = false;
@@ -216,9 +235,12 @@ const loadUserCart = async (): Promise<void> => {
     renderCart(cart);
   } catch (error) {
     console.error('Erro ao carregar carrinho do usuário:', error);
-    await handleExpiredSession();
+    const expired = await handleExpiredSession(error);
     cart = [];
     renderCart(cart);
+    if (!expired) {
+      showToast('Não foi possível carregar seu carrinho. Tente novamente em instantes.');
+    }
   }
 };
 
@@ -242,9 +264,7 @@ const applyFilters = (): void => {
 };
 
 const setupFilters = (): void => {
-  const searchInput = document.getElementById(
-    'search-input'
-  ) as HTMLInputElement | null;
+  const searchInput = document.getElementById('search-input') as HTMLInputElement | null;
   const categoryContainer = document.getElementById('category-filters');
 
   searchInput?.addEventListener('input', (event) => {
@@ -253,14 +273,21 @@ const setupFilters = (): void => {
     applyFilters();
   });
 
+  categoryContainer?.querySelectorAll('button').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.classList.contains('active')));
+  });
+
   categoryContainer?.addEventListener('click', (event) => {
     const target = (event.target as HTMLElement).closest('button');
     if (!target?.dataset.category) return;
 
     categoryContainer.querySelectorAll('button').forEach((btn) => {
-      btn.classList.remove('active');
+      const isSelected = btn === target;
+      btn.classList.toggle('active', isSelected);
+      btn.classList.toggle('btn-warning', isSelected);
+      btn.classList.toggle('btn-outline-dark', !isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
     });
-    target.classList.add('active');
 
     selectedCategory = target.dataset.category;
     applyFilters();
@@ -271,7 +298,7 @@ const setupFilters = (): void => {
 const addToCart = async (productId: number): Promise<void> => {
   if (!currentUser) {
     sessionStorage.setItem(PENDING_PRODUCT_KEY, String(productId));
-    await login();
+    await startLogin();
     return;
   }
 
@@ -323,9 +350,7 @@ const setupCartListeners = (): void => {
   const cartItemsContainer = document.getElementById('cart-items');
 
   productsGrid?.addEventListener('click', (event) => {
-    const target = (event.target as HTMLElement).closest(
-      '.btn-add-cart'
-    ) as HTMLButtonElement | null;
+    const target = (event.target as HTMLElement).closest('.btn-add-cart') as HTMLButtonElement | null;
     if (!target?.dataset.id) return;
 
     const productId = Number(target.dataset.id);
@@ -335,9 +360,7 @@ const setupCartListeners = (): void => {
   });
 
   cartItemsContainer?.addEventListener('click', (event) => {
-    const actionElement = (event.target as HTMLElement).closest(
-      '[data-action]'
-    ) as HTMLElement | null;
+    const actionElement = (event.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
     if (!actionElement?.dataset.action || !actionElement.dataset.id) {
       return;
     }
@@ -358,22 +381,41 @@ const setupCartListeners = (): void => {
 // 7. Fluxo de checkout e emissão de comprovante
 const setupCheckout = (): void => {
   const btnCheckout = document.getElementById('btn-checkout');
-  const checkoutForm = document.getElementById(
-    'checkout-form'
-  ) as HTMLFormElement | null;
+  const checkoutForm = document.getElementById('checkout-form') as HTMLFormElement | null;
   const offcanvasElement = document.getElementById('cartOffcanvas');
   const checkoutModalElement = document.getElementById('checkoutModal');
   const receiptModalElement = document.getElementById('receiptModal');
-  const nameInput = document.getElementById(
-    'customer-name'
-  ) as HTMLInputElement | null;
-  const emailInput = document.getElementById(
-    'customer-email'
-  ) as HTMLInputElement | null;
+  const nameInput = document.getElementById('customer-name') as HTMLInputElement | null;
+  const emailInput = document.getElementById('customer-email') as HTMLInputElement | null;
+  const payCard = document.getElementById('pay-card') as HTMLInputElement | null;
+  const payPix = document.getElementById('pay-pix') as HTMLInputElement | null;
+  const pixFields = document.getElementById('pix-fields');
+  const cardFields = document.getElementById('card-fields');
+  const cardNumber = document.getElementById('card-number') as HTMLInputElement | null;
+  const cardExpiry = document.getElementById('card-expiry') as HTMLInputElement | null;
+  const cardCvv = document.getElementById('card-cvv') as HTMLInputElement | null;
+
+  const syncPaymentFields = (): void => {
+    const isCard = payCard?.checked === true;
+    const isPix = payPix?.checked === true;
+
+    pixFields?.classList.toggle('d-none', isCard);
+    cardFields?.classList.toggle('d-none', !isCard);
+
+    const required = isCard && !isPix;
+    if (cardNumber) cardNumber.required = required;
+    if (cardExpiry) cardExpiry.required = required;
+    if (cardCvv) cardCvv.required = required;
+  };
+
+  document.querySelectorAll('input[name="payment-method"]').forEach((radio) => {
+    radio.addEventListener('change', syncPaymentFields);
+  });
+  syncPaymentFields();
 
   btnCheckout?.addEventListener('click', () => {
     if (!currentUser) {
-      void login();
+      void startLogin();
       return;
     }
 
@@ -401,7 +443,7 @@ const setupCheckout = (): void => {
     event.preventDefault();
 
     if (!currentUser) {
-      void login();
+      void startLogin();
       return;
     }
 
@@ -417,17 +459,12 @@ const setupCheckout = (): void => {
       return;
     }
 
-    const customerName =
-      nameInput?.value.trim() || currentUser.name || 'Cliente';
-    const paymentChecked = document.querySelector(
-      'input[name="payment-method"]:checked'
-    ) as HTMLInputElement | null;
+    const customerName = nameInput?.value.trim() || currentUser.name || 'Cliente';
+    const paymentChecked = document.querySelector('input[name="payment-method"]:checked') as HTMLInputElement | null;
     const paymentMethod = paymentChecked?.value ?? 'PIX';
 
-    const submitBtn = checkoutForm.querySelector(
-      'button[type="submit"]'
-    ) as HTMLButtonElement | null;
-    const originalBtnText = submitBtn?.innerHTML ?? '';
+    const submitBtn = checkoutForm.querySelector('button[type="submit"]') as HTMLButtonElement | null;
+    const originalBtnText = submitBtn?.textContent ?? '';
 
     try {
       if (submitBtn) {
@@ -466,14 +503,15 @@ const setupCheckout = (): void => {
       showModal(receiptModalElement);
 
       checkoutForm.reset();
+      syncPaymentFields();
       emailInput?.classList.remove('is-invalid');
       cart = [];
       renderCart(cart);
       void syncCartWithBackend(true);
     } catch (error) {
       console.error('Erro ao enviar pedido:', error);
-      await handleExpiredSession();
-      alert(
+      await handleExpiredSession(error);
+      showToast(
         error instanceof Error
           ? error.message
           : 'Não foi possível finalizar o pedido agora. Tente novamente em instantes.'
@@ -481,7 +519,7 @@ const setupCheckout = (): void => {
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = originalBtnText;
+        submitBtn.textContent = originalBtnText;
       }
     }
   });
@@ -491,9 +529,7 @@ const setupCheckout = (): void => {
 const loadUserOrders = async (): Promise<void> => {
   if (isLoadingOrders) return;
 
-  const refreshBtn = document.getElementById(
-    'btn-refresh-orders'
-  ) as HTMLButtonElement | null;
+  const refreshBtn = document.getElementById('btn-refresh-orders') as HTMLButtonElement | null;
 
   isLoadingOrders = true;
   if (refreshBtn) refreshBtn.disabled = true;
@@ -504,7 +540,7 @@ const loadUserOrders = async (): Promise<void> => {
     renderOrders(orders, allProducts);
   } catch (error) {
     console.error('Erro ao carregar pedidos:', error);
-    await handleExpiredSession();
+    await handleExpiredSession(error);
     renderOrdersError(
       error instanceof Error
         ? error.message
@@ -523,7 +559,7 @@ const setupOrders = (): void => {
 
   ordersBtn?.addEventListener('click', () => {
     if (!currentUser) {
-      void login();
+      void startLogin();
       return;
     }
 
@@ -554,8 +590,14 @@ const init = async (): Promise<void> => {
     setupOrders();
 
     // 3. Carrega o catálogo público
-    allProducts = await fetchProducts();
-    renderProducts(allProducts);
+    const loadingSpinner = document.getElementById('loading-spinner');
+    loadingSpinner?.classList.remove('d-none');
+    try {
+      allProducts = await fetchProducts();
+      renderProducts(allProducts);
+    } finally {
+      loadingSpinner?.classList.add('d-none');
+    }
 
     // 4. Carrega o carrinho isolado do usuário logado
     await loadUserCart();
@@ -572,9 +614,7 @@ const init = async (): Promise<void> => {
   } catch (error) {
     console.error('Erro na inicialização do PedalHub:', error);
     if (allProducts.length === 0) {
-      renderProductsError(
-        'Não foi possível carregar o catálogo agora. Recarregue a página em instantes.'
-      );
+      renderProductsError('Não foi possível carregar o catálogo agora. Recarregue a página em instantes.');
     }
   }
 };

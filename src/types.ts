@@ -58,6 +58,8 @@ export interface Order {
   status?: string;
   total: number;
   createdAt?: string;
+  processedAt?: string;
+  rejectionReason?: string;
   items: OrderItem[];
 }
 

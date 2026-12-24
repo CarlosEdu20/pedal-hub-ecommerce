@@ -213,6 +213,14 @@ const getOrderStatusInfo = (
   status?: string
 ): { label: string; badgeClass: string; icon: string } => {
   const normalized = (status ?? '').toUpperCase();
+  if (normalized === 'REJECTED_OUT_OF_STOCK' || normalized.includes('OUT_OF_STOCK')) {
+    return {
+      label: 'Sem estoque',
+      badgeClass:
+        'bg-danger bg-opacity-25 text-danger border border-danger border-opacity-50',
+      icon: 'bi-exclamation-triangle-fill',
+    };
+  }
   if (normalized.includes('CONFIRM') || normalized.includes('PROCESSED') || normalized.includes('PAID')) {
     return {
       label: 'Confirmado',
@@ -221,12 +229,24 @@ const getOrderStatusInfo = (
       icon: 'bi-check-circle-fill',
     };
   }
-  if (normalized.includes('FAIL') || normalized.includes('CANCEL')) {
+  if (
+    normalized.includes('FAIL') ||
+    normalized.includes('CANCEL') ||
+    normalized.includes('REJECT')
+  ) {
     return {
       label: 'Cancelado',
       badgeClass:
         'bg-danger bg-opacity-25 text-danger border border-danger border-opacity-50',
       icon: 'bi-x-circle-fill',
+    };
+  }
+  if (normalized === 'PENDING' || normalized === '') {
+    return {
+      label: 'Em processamento',
+      badgeClass:
+        'bg-warning bg-opacity-25 text-warning border border-warning border-opacity-50',
+      icon: 'bi-clock-history',
     };
   }
   return {
@@ -361,6 +381,16 @@ export const renderOrders = (orders: Order[], products: Product[]): void => {
             </div>
           `;
 
+      const rejectionReason =
+        typeof order.rejectionReason === 'string'
+          ? order.rejectionReason.trim()
+          : '';
+      const rejectionReasonHtml = rejectionReason
+        ? `<div class="alert alert-danger bg-danger bg-opacity-10 border-danger border-opacity-25 text-danger-emphasis small py-2 px-3 mb-3" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>${escapeHtml(rejectionReason)}
+          </div>`
+        : '';
+
       return `
         <div class="card order-card text-light border border-secondary border-opacity-50 rounded-4 mb-3 overflow-hidden">
           <div class="card-header order-card-header border-bottom border-secondary border-opacity-25 d-flex flex-wrap justify-content-between align-items-center gap-2 py-3 px-3 px-sm-4">
@@ -379,6 +409,7 @@ export const renderOrders = (orders: Order[], products: Product[]): void => {
             </div>
           </div>
           <div class="card-body px-3 px-sm-4 py-3">
+            ${rejectionReasonHtml}
             <ul class="list-unstyled ${isSingleItemOrder ? 'mb-0' : 'mb-3'}">
               ${itemsHtml || '<li class="small text-white-50">Sem itens detalhados.</li>'}
             </ul>

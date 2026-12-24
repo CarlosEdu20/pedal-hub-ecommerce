@@ -26,6 +26,7 @@ interface CatalogProduct {
 
 const MAX_ITEMS_PER_ORDER = 50;
 const MAX_QUANTITY_PER_ITEM = 99;
+const EMAIL_REGEX = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
 
 const sqsClient = new SQSClient({});
 const ddbDocClient = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -43,27 +44,15 @@ const jsonResponse = (
 });
 
 const sanitizeOrderItem = (raw: unknown): OrderItemRequest | null => {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
 
   const item = raw as Record<string, unknown>;
-  const rawId =
-    typeof item.productId === 'number'
-      ? String(item.productId)
-      : typeof item.productId === 'string'
-        ? item.productId.trim()
-        : '';
+  const rawId = typeof item.productId === 'number' ? String(item.productId) : typeof item.productId === 'string' ? item.productId.trim() : '';
 
   const productId = /^\d+$/.test(rawId) ? Number(rawId) : NaN;
   const quantity = item.quantity;
 
-  if (
-    !Number.isSafeInteger(productId) ||
-    productId <= 0 ||
-    typeof quantity !== 'number' ||
-    !Number.isInteger(quantity) ||
-    quantity <= 0 ||
-    quantity > MAX_QUANTITY_PER_ITEM
-  ) {
+  if (!Number.isSafeInteger(productId) || productId <= 0 || typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity <= 0 || quantity > MAX_QUANTITY_PER_ITEM) {
     return null;
   }
 
@@ -80,9 +69,7 @@ export const handler = async (
   const productsTableName = process.env.PRODUCTS_TABLE_NAME;
 
   if (!queueUrl || !productsTableName) {
-    console.error(
-      'Variáveis de ambiente ORDER_QUEUE_URL ou PRODUCTS_TABLE_NAME não configuradas.'
-    );
+    console.error('Variáveis de ambiente ORDER_QUEUE_URL ou PRODUCTS_TABLE_NAME não configuradas.');
     return jsonResponse(500, {
       message: 'Erro interno ao processar o pedido.',
     });
@@ -146,6 +133,19 @@ export const handler = async (
     quantityByProductId.set(validItem.productId, updatedQuantity);
   }
 
+  const rawCustomerName =
+    typeof payload.customerName === 'string'
+      ? payload.customerName.trim().slice(0, 120)
+      : '';
+  const rawCustomerEmail =
+    typeof payload.customerEmail === 'string'
+      ? payload.customerEmail.trim().slice(0, 160)
+      : '';
+
+  if (rawCustomerEmail && !EMAIL_REGEX.test(rawCustomerEmail)) {
+    return jsonResponse(400, { message: 'E-mail do cliente inválido.' });
+  }
+
   const productIds = Array.from(quantityByProductId.keys());
   const catalogById = new Map<number, CatalogProduct>();
 
@@ -193,6 +193,10 @@ export const handler = async (
 
       pendingKeys = response.UnprocessedKeys?.[productsTableName]?.Keys ?? [];
       attempts += 1;
+
+      if (pendingKeys.length > 0 && attempts < 3) {
+        await new Promise((resolve) => setTimeout(resolve, 50 * attempts));
+      }
     }
 
     if (pendingKeys.length > 0) {
@@ -241,15 +245,6 @@ export const handler = async (
     typeof claims?.email === 'string' ? claims.email : undefined;
   const tokenName =
     typeof claims?.name === 'string' ? claims.name : undefined;
-
-  const rawCustomerName =
-    typeof payload.customerName === 'string'
-      ? payload.customerName.trim().slice(0, 120)
-      : '';
-  const rawCustomerEmail =
-    typeof payload.customerEmail === 'string'
-      ? payload.customerEmail.trim().slice(0, 160)
-      : '';
 
   const order = {
     orderId: randomUUID(),

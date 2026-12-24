@@ -1,6 +1,6 @@
 import { ConditionalCheckFailedException, DynamoDBClient, TransactionCanceledException } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, PutCommand, TransactWriteCommand, } from '@aws-sdk/lib-dynamodb';
-import type { SQSBatchItemFailure, SQSBatchResponse, SQSEvent, } from 'aws-lambda';
+import { DynamoDBDocumentClient, PutCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import type { SQSBatchItemFailure, SQSBatchResponse, SQSEvent } from 'aws-lambda';
 
 interface OrderItem {
   productId: string;
@@ -28,11 +28,8 @@ const docClient = DynamoDBDocumentClient.from(client);
 const isValidOrderItem = (item: unknown): item is OrderItem => {
   if (!item || typeof item !== 'object') return false;
   const candidate = item as Record<string, unknown>;
-  const rawProductId =
-    typeof candidate.productId === 'string' ? candidate.productId.trim() : '';
-  const numericProductId = /^\d+$/.test(rawProductId)
-    ? Number(rawProductId)
-    : NaN;
+  const rawProductId = typeof candidate.productId === 'string' ? candidate.productId.trim() : '';
+  const numericProductId = /^\d+$/.test(rawProductId) ? Number(rawProductId) : NaN;
 
   return (
     Number.isSafeInteger(numericProductId) &&
@@ -53,9 +50,7 @@ export const handler = async (event: SQSEvent): Promise<SQSBatchResponse> => {
   const productsTableName = process.env.PRODUCTS_TABLE_NAME;
 
   if (!ordersTableName || !productsTableName) {
-    throw new Error(
-      'ORDERS_TABLE_NAME ou PRODUCTS_TABLE_NAME não configurada.'
-    );
+    throw new Error('ORDERS_TABLE_NAME ou PRODUCTS_TABLE_NAME não configurada.');
   }
 
   const batchItemFailures: SQSBatchItemFailure[] = [];
@@ -95,10 +90,7 @@ export const handler = async (event: SQSEvent): Promise<SQSBatchResponse> => {
       }
 
       const now = new Date().toISOString();
-      const createdAt =
-        typeof order.createdAt === 'string' && order.createdAt.trim()
-          ? order.createdAt
-          : now;
+      const createdAt = typeof order.createdAt === 'string' && order.createdAt.trim() ? order.createdAt : now;
 
       baseOrderItem = {
         orderId: order.orderId,
@@ -150,9 +142,8 @@ export const handler = async (event: SQSEvent): Promise<SQSBatchResponse> => {
         })
       );
 
-      console.log(
-        `Pedido ${order.orderId} (usuário ${order.userId}) confirmado com estoque atualizado.`
-      );
+      console.log(`Pedido ${order.orderId} (usuário ${order.userId}) confirmado com estoque atualizado.`);
+    
     } catch (error) {
       if (error instanceof TransactionCanceledException) {
         const reasons = error.CancellationReasons ?? [];
@@ -160,9 +151,7 @@ export const handler = async (event: SQSEvent): Promise<SQSBatchResponse> => {
 
         // Idempotência: pedido já gravado anteriormente.
         if (orderReason?.Code === 'ConditionalCheckFailed') {
-          console.warn(
-            `Mensagem duplicada ignorada (idempotência): ${record.messageId}`
-          );
+          console.warn(`Mensagem duplicada ignorada (idempotência): ${record.messageId}`);
           continue;
         }
 
@@ -184,21 +173,14 @@ export const handler = async (event: SQSEvent): Promise<SQSBatchResponse> => {
                 },
               })
             );
-            console.warn(
-              `Pedido ${baseOrderItem.orderId} rejeitado por estoque insuficiente.`
-            );
+            console.warn(`Pedido ${baseOrderItem.orderId} rejeitado por estoque insuficiente.`);
             continue;
           } catch (rejectionError) {
             if (rejectionError instanceof ConditionalCheckFailedException) {
-              console.warn(
-                `Rejeição duplicada ignorada (idempotência): ${record.messageId}`
-              );
+              console.warn(`Rejeição duplicada ignorada (idempotência): ${record.messageId}`);
               continue;
             }
-            console.error(
-              `Falha ao registrar rejeição do pedido ${baseOrderItem.orderId}:`,
-              rejectionError
-            );
+            console.error(`Falha ao registrar rejeição do pedido ${baseOrderItem.orderId}:`, rejectionError);
             batchItemFailures.push({ itemIdentifier: record.messageId });
             continue;
           }

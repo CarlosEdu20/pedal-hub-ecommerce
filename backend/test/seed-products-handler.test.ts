@@ -29,9 +29,7 @@ describe('seed-products-handler Lambda (Custom Resource)', () => {
     it('Lança o erro quando PRODUCTS_TABLE_NAME não está configurada', async () => {
         delete process.env.PRODUCTS_TABLE_NAME;
 
-        await expect(handler({ RequestType: 'Create' })).rejects.toThrow(
-            'Variável de ambiente PRODUCTS_TABLE_NAME não configurada.'
-        );
+        await expect(handler({ RequestType: 'Create' })).rejects.toThrow('Variável de ambiente PRODUCTS_TABLE_NAME não configurada.');
     });
 
     it('Não altera a tabela em eventos Delete', async () => {
@@ -84,9 +82,7 @@ describe('seed-products-handler Lambda (Custom Resource)', () => {
 
         const firstCmd = ddbSpy.mock.calls[0][0] as UpdateCommand;
         expect(firstCmd).toBeInstanceOf(UpdateCommand);
-        expect(firstCmd.input.UpdateExpression).toContain(
-            'stock = if_not_exists(stock, :defaultStock)'
-        );
+        expect(firstCmd.input.UpdateExpression).toContain('stock = if_not_exists(stock, :defaultStock)');
         expect(firstCmd.input.ExpressionAttributeValues?.[':defaultStock']).toBe(10);
 
         const secondCmd = ddbSpy.mock.calls[1][0] as UpdateCommand;

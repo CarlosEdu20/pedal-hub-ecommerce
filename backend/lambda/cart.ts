@@ -1,6 +1,6 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand,} from '@aws-sdk/lib-dynamodb';
-import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2,} from 'aws-lambda';
+import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand} from '@aws-sdk/lib-dynamodb';
+import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2} from 'aws-lambda';
 
 interface CartItem {
   id: number | string;
@@ -33,7 +33,9 @@ const sanitizeCartItem = (raw: unknown): CartItem | null => {
   const item = raw as Record<string, unknown>;
 
   const hasValidId =
-    (typeof item.id === 'number' && Number.isFinite(item.id)) ||
+    (typeof item.id === 'number' &&
+      Number.isInteger(item.id) &&
+      item.id > 0) ||
     (typeof item.id === 'string' && item.id.trim().length > 0);
 
   const name = typeof item.name === 'string' ? item.name.trim() : '';
@@ -101,7 +103,7 @@ export const handler = async (
 
       return jsonResponse(200, {
         userId,
-        items: result.Item?.items ?? [],
+        items: Array.isArray(result.Item?.items) ? result.Item.items : [],
         updatedAt: result.Item?.updatedAt ?? null,
       });
     }
@@ -141,6 +143,7 @@ export const handler = async (
       }
 
       const sanitizedItems: CartItem[] = [];
+      const seenIds = new Set<string>();
       for (const rawItem of rawItems) {
         const validItem = sanitizeCartItem(rawItem);
         if (!validItem) {
@@ -148,6 +151,14 @@ export const handler = async (
             message: 'Um ou mais itens do carrinho possuem dados inválidos.',
           });
         }
+
+        const itemKey = String(validItem.id);
+        if (seenIds.has(itemKey)) {
+          return jsonResponse(400, {
+            message: 'O carrinho não pode conter itens duplicados.',
+          });
+        }
+        seenIds.add(itemKey);
         sanitizedItems.push(validItem);
       }
 

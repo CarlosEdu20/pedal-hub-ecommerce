@@ -39,6 +39,8 @@ describe('BackendStack (CDK Assertions)', () => {
                 PriceClass: 'PriceClass_100',
                 DefaultCacheBehavior: Match.objectLike({
                     ViewerProtocolPolicy: 'redirect-to-https',
+                    // Managed-SecurityHeadersPolicy (ResponseHeadersPolicy.SECURITY_HEADERS)
+                    ResponseHeadersPolicyId: '67f7725c-6f97-4210-82d7-5512b31e9d03',
                 }),
                 CacheBehaviors: Match.arrayWith([
                     Match.objectLike({
@@ -94,6 +96,20 @@ describe('BackendStack (CDK Assertions)', () => {
                 maxReceiveCount: 3,
             }),
         });
+
+        // enforceSSL nas duas filas (negação de transporte não TLS)
+        const queuePolicies = template.findResources('AWS::SQS::QueuePolicy');
+        expect(Object.keys(queuePolicies)).toHaveLength(2);
+        for (const policy of Object.values(queuePolicies)) {
+            expect(policy.Properties?.PolicyDocument?.Statement).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({
+                        Effect: 'Deny',
+                        Condition: { Bool: { 'aws:SecureTransport': 'false' } },
+                    }),
+                ])
+            );
+        }
 
         template.hasResourceProperties('AWS::Lambda::EventSourceMapping', {
             BatchSize: 10,
@@ -187,6 +203,7 @@ describe('BackendStack (CDK Assertions)', () => {
         template.hasResourceProperties('AWS::Cognito::UserPoolClient', {
             ClientName: 'pedalhub-web-client',
             GenerateSecret: false,
+            PreventUserExistenceErrors: 'ENABLED',
             AllowedOAuthFlows: ['code'],
         });
 
@@ -220,6 +237,18 @@ describe('BackendStack (CDK Assertions)', () => {
             TopicName: 'pedalhub-alerts-topic',
         });
 
+        // enforceSSL no tópico SNS (negação de publicação sem TLS)
+        template.hasResourceProperties('AWS::SNS::TopicPolicy', {
+            PolicyDocument: {
+                Statement: Match.arrayWith([
+                    Match.objectLike({
+                        Effect: 'Deny',
+                        Condition: { Bool: { 'aws:SecureTransport': 'false' } },
+                    }),
+                ]),
+            },
+        });
+
         template.hasResourceProperties('AWS::CloudWatch::Alarm', {
             AlarmName: 'pedalhub-order-dlq-not-empty',
             MetricName: 'ApproximateNumberOfMessagesVisible',
@@ -251,6 +280,12 @@ describe('BackendStack (CDK Assertions)', () => {
                         CachePolicyId: {
                             Ref: Match.stringLikeRegexp('^ProductsCachePolicy'),
                         },
+                        OriginRequestPolicyId: Match.absent(),
+                    }),
+                    Match.objectLike({
+                        PathPattern: '/api/*',
+                        OriginRequestPolicyId:
+                            'b689b0a8-53d0-40ab-baf2-68738e2966ac',
                     }),
                 ]),
             }),
@@ -319,6 +354,7 @@ describe('BackendStack (CDK Assertions)', () => {
             FunctionName: 'pedalhub-seed-products',
             Runtime: 'nodejs22.x',
             Architectures: ['arm64'],
+            Timeout: 30,
             Environment: {
                 Variables: Match.objectLike({
                     PRODUCTS_TABLE_NAME: Match.anyValue(),
@@ -359,6 +395,17 @@ describe('BackendStack (CDK Assertions)', () => {
                 Ref: Match.stringLikeRegexp('^PedalHubDistribution'),
             },
             DistributionPaths: Match.arrayWith(['/*']),
+        });
+
+        // memoryLimit: 512 na Lambda do BucketDeployment para o bundle dist/
+        template.hasResourceProperties('AWS::Lambda::Function', {
+            MemorySize: 512,
+            Timeout: 900,
+            LoggingConfig: {
+                LogGroup: {
+                    Ref: Match.stringLikeRegexp('^FrontendDeploymentLogGroup'),
+                },
+            },
         });
 
 

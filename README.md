@@ -23,7 +23,9 @@ O objetivo aqui foi montar uma loja completa na nuvem utilizando a AWS, separand
 
 - **Monitoramento:** O Amazon CloudWatch acompanha os logs e as falhas de processamento, enquanto o Amazon SNS envia notificações de falhas por e-mail.
 
-- **Infraestrutura como Código (IaC):** Os recursos da AWS são definidos e provisionados utilizando AWS CDK com TypeScript, permitindo reproduzir e atualizar o ambiente por código.
+- **Infraestrutura como Código (IaC):** Os recursos da AWS são definidos e provisionados utilizando AWS CDK com TypeScript, permitindo reproduzir o ambiente por código e automatizar o deploy do front-end no S3 com invalidação de cache no CloudFront.
+
+- **SEO, GEO e geração estática (SSG):** Na hora do processo de build da aplicação, o catálogo é pré-renderizado na página inicial e são geradas páginas estáticas individuais por produto, acompanhadas de dados estruturados em JSON-LD validos pelo Schema.org e arquivos de descoberta (`robots.txt`, `sitemap.xml` e `llms.txt`), assim otimizando a indexação por buscadores e motores generativos sem depender de uma renderização em servidor (SSR).
 
 ---
 
@@ -49,7 +51,7 @@ O objetivo aqui foi montar uma loja completa na nuvem utilizando a AWS, separand
 
 ### Integração contínua (CI)
 
-- **GitHub Actions**: Validação automática da tipagem TypeScript e execução do build por meio do workflow `.github/workflows/ci.yml`.
+- **GitHub Actions**: Uma validação automática da tipagem TypeScript e execução do build (incluindo a geração estática de GEO/SSG) por meio do workflow `.github/workflows/ci.yml`.
 
 --- 
 
@@ -261,7 +263,7 @@ O preview abrirá em **`http://localhost:4173`**.
 
 Toda a infraestrutura do **PedalHub** é definida e provisionada por código utilizando **AWS CDK (TypeScript)**, no arquivo `backend/lib/backend-stack.ts`.
 
-Isso permite criar e atualizar os recursos necessários para executar a aplicação diretamente pelo terminal, sem precisar entrar no console da AWS e configurar cada serviço manualmente pelo console da AWS. Além disso, manter a infraestrutura em código facilita a reprodução do ambiente, gerenciamento das alterações e principalmente poupa tempo.
+Isso permite criar e atualizar os recursos necessários para executar a aplicação diretamente pelo terminal, sem precisar configurar cada serviço manualmente pelo console da AWS. Além disso, manter a infraestrutura em código facilita a reprodução do ambiente, gerenciamento das alterações e principalmente poupa tempo.
 
 ### 3.1. Deploy do back-end com AWS CDK
 
@@ -312,7 +314,7 @@ Ao finalizar, o AWS CDK exibirá no terminal os **Outputs** da stack. E esses va
 | Output | Utilidade |
 | :--- | :--- |
 | `CloudFrontUrl` | Endereço HTTPS principal da loja publicada. |
-| `DistributionId` | Identificador da distribuição CloudFront, necessário para atualizar o cache. |
+| `DistributionId` | Identificador da distribuição CloudFront (utilizado na invalidação automática de cache pelo CDK). |
 | `FrontendBucketName` | Nome do bucket S3 privado que armazena os objetos do front-end. |
 | `ApiBaseUrl` | Endereço da HTTP API, utilizado no desenvolvimento local. |
 | `CognitoDomainUrl` / `CognitoClientId` | Informações necessárias para configurar o Managed Login e o OAuth 2.0 com PKCE no arquivo `.env`. |
@@ -484,7 +486,17 @@ Caso uma mensagem continue apresentando erros após as tentativas configuradas, 
 
 Essa fila mantém as mensagens que não puderam ser processadas por até **14 dias**, permitindo uma análise posterior do erro sem perder as informações.
 
-Por fim, configurei um alarme no **Amazon CloudWatch** para monitorar a fila de contingência. Quando uma mensagem chega à DLQ, o alarme pode acionar uma notificação por meio do **Amazon SNS** e o mesmo envia para o email, permitindo que a equipe identifique e investigue o problema.
+Por fim, configurei um alarme no **Amazon CloudWatch** para monitorar a fila de contingência. Quando uma mensagem chega à DLQ, o alarme pode acionar uma notificação por meio do **Amazon SNS**, que envia o alerta por e-mail, permitindo que a equipe identifique e investigue o problema.
+
+#### Geração estática e otimização para buscas e IA (GEO e SSG)
+
+Para garantir que buscadores e motores generativos como as LLMs consigam indexar o catálogo sem depender exclusivamente da execução de JavaScript nem arcar com o custo e a latência de renderização em servidor (SSR via Lambda), optei por uma abordagem de **SSG (Static Site Generation)** em tempo de build.
+
+Durante o comando `npm run build`, o script como o nome de `scripts/generate-geo.mjs` gera automaticamente:
+
+- **HTML pré-renderizado:** Um catálogo inicial já embutido na home e páginas estáticas individuais para cada produto em `/produtos/<slug>.html`.
+- **Dados estruturados e metadados:** Uma marcação **JSON-LD (Schema.org)** e tags **Open Graph / Twitter Cards** para leitura semântica e compartilhamento.
+- **Arquivos de descoberta:** Os arquivos `robots.txt`, `sitemap.xml` e `llms.txt`  são servidos diretamente pela borda via S3 + CloudFront, com custo adicional zero em tempo de execução.
 
 ---
 
@@ -521,15 +533,17 @@ A estimativa foi calculada para uma loja em fase de tração inicial, consideran
 
 ### 5.3. Por que essa arquitetura custa tão pouco?
 
-São quatro decisões técnicas que explicam a eficiência financeira do projeto:
+São cinco decisões técnicas que explicam a eficiência financeira do projeto:
 
 - **Computação sob demanda com Graviton (ARM64):** As 5 funções Lambda rodam em processadores ARM64 (mais econômicos que x86) e isso faz com que permaneçam integralmente cobertas pela camada gratuita da AWS para esse volume.
 
-- **HTTP API ao invés vez de REST API:** No API Gateway, o modelo HTTP oferece menor latência e custa cerca de 70% menos que uma REST API tradicional quando o tráfego cresce.
+- **HTTP API em vez de REST API:** No API Gateway, o modelo HTTP oferece menor latência e custa cerca de 70% menos que uma REST API tradicional quando o tráfego cresce.
 
 - **Banco e fila sem capacidade ociosa:** O DynamoDB em modo sob demanda e a fila SQS Standard evitam pagar por instâncias de banco de dados ou brokers ligados 24 horas por dia.
 
 - **Autenticação e alertas dentro das faixas gratuitas:** Tanto os 5.000 usuários ativos no Cognito quanto os alertas de erro por e-mail via SNS ficam bem abaixo dos limites mensais sem cobrança.
+
+- **GEO e catálogo pré-renderizado via SSG (custo zero de SSR):** A geração das páginas estáticas de produtos (`/produtos/<slug>.html`), JSON-LD e `llms.txt` acontece em tempo de build. Com isso, usuários, crawlers e LLMs são atendidos diretamente pela borda (S3 + CloudFront), sem precisar criar uma nova Lambda de renderização e mantendo as invalidações automáticas dentro da faixa gratuita do CloudFront (1.000 caminhos/mês).
 
 ### 5.4. Evidências da estimativa
 

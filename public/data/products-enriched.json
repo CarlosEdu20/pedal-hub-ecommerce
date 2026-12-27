@@ -1,0 +1,268 @@
+{
+  "generatedAt": "2026-12-27T14:47:03.454Z",
+  "modelId": "google.gemma-3-27b-it",
+  "items": [
+    {
+      "id": 1,
+      "sourceHash": "f4bf356198a807e6",
+      "updatedAt": "2026-12-26T23:28:34.233Z",
+      "shortSummary": "Bicicleta Caloi Explorer Pro 29 com quadro em alumínio 6061 T6, suspensão RockShox Judy Silver e grupo Shimano Deore 1x11v.",
+      "detailedDescription": "Bicicleta com quadro em alumínio 6061 T6, cabeamento interno e Boost. Possui suspensão RockShox Judy Silver 100mm com trava no guidão, grupo Shimano Deore 1x11v (11-51D), freios hidráulicos Shimano MT200 e pneus Schwalbe 29x2.25.",
+      "highlights": [
+        "Quadro em alumínio 6061 T6",
+        "Suspensão RockShox Judy Silver 100mm",
+        "Grupo Shimano Deore 1x11v"
+      ],
+      "idealFor": [
+        "pedal",
+        "trilha",
+        "bicicleta"
+      ],
+      "searchSynonyms": [
+        "bicicleta caloi",
+        "bicicleta 29",
+        "bicicleta mountain bike",
+        "bicicleta shimano deore",
+        "bicicleta rockshox",
+        "bicicleta alumínio"
+      ],
+      "faq": [
+        {
+          "question": "Qual o tipo de grupo de marchas da bicicleta?",
+          "answer": "A bicicleta possui grupo Shimano Deore 1x11v (11-51D)."
+        },
+        {
+          "question": "Qual o tipo de freio da bicicleta?",
+          "answer": "A bicicleta possui freios hidráulicos Shimano MT200."
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "sourceHash": "8ba18fe632ca266b",
+      "updatedAt": "2026-12-26T23:28:38.662Z",
+      "shortSummary": "Bicicleta Oggi Hacker HDS 29 com quadro em alumínio 6061 T6, suspensão Suntour e transmissão Shimano 24 velocidades.",
+      "detailedDescription": "Bicicleta com quadro em alumínio 6061 T6 oversize e suspensão dianteira Suntour de 100mm com trava. Possui transmissão Shimano de 24 velocidades (3x8) e freios a disco hidráulicos.\n\nA bicicleta conta com aros Alexrims de 29 polegadas.",
+      "highlights": [
+        "Quadro em alumínio 6061 T6",
+        "Suspensão Suntour 100mm com trava",
+        "Transmissão Shimano 24 velocidades"
+      ],
+      "idealFor": [
+        "pedal",
+        "trilha",
+        "ciclismo"
+      ],
+      "searchSynonyms": [
+        "bicicleta 29",
+        "bicicleta alumínio",
+        "bicicleta suntour",
+        "bicicleta shimano",
+        "bicicleta oggi",
+        "bicicleta hidráulica"
+      ],
+      "faq": [
+        {
+          "question": "Qual o tipo de transmissão da bicicleta?",
+          "answer": "A bicicleta possui transmissão Shimano de 24 velocidades (3x8)."
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "sourceHash": "ffb1aa185c544fcb",
+      "updatedAt": "2026-12-26T23:28:41.579Z",
+      "shortSummary": "Capacete de ciclismo Specialized Align II MIPS com sistema de proteção contra impactos multidirecionais.",
+      "detailedDescription": "Capacete de ciclismo Specialized Align II MIPS com sistema de proteção contra impactos multidirecionais. Possui sistema de ajuste Headset SX com microajuste e sistema de refrigeração 4th Dimension.",
+      "highlights": [
+        "Sistema MIPS",
+        "Sistema de ajuste Headset SX",
+        "Sistema de refrigeração 4th Dimension"
+      ],
+      "idealFor": [],
+      "searchSynonyms": [
+        "capacete ciclismo",
+        "capacete bike",
+        "capacete specialized",
+        "capacete mips"
+      ],
+      "faq": [
+        {
+          "question": "O que é o sistema MIPS?",
+          "answer": "É um sistema de proteção contra impactos multidirecionais."
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "sourceHash": "2d8c669e3fe1315c",
+      "updatedAt": "2026-12-26T23:28:44.963Z",
+      "shortSummary": "Farol dianteiro Rockbros com 1000 lumens, recarregável via USB-C e corpo em liga de alumínio.",
+      "detailedDescription": "Farol recarregável via USB-C com bateria de 4500mAh e corpo em liga de alumínio CNC. Possui proteção contra água IPX6 e 5 modos de iluminação com corte antiofuscamento.",
+      "highlights": [
+        "1000 Lumens",
+        "Bateria de 4500mAh",
+        "Proteção contra água IPX6"
+      ],
+      "idealFor": [],
+      "searchSynonyms": [
+        "farol dianteiro bicicleta",
+        "lanterna dianteira bike",
+        "farol bike",
+        "farol rockbros",
+        "lanterna usb bicicleta"
+      ],
+      "faq": [
+        {
+          "question": "Como é feita a recarga do farol?",
+          "answer": "A recarga é feita via USB-C."
+        },
+        {
+          "question": "Qual o nível de proteção contra água do farol?",
+          "answer": "O farol possui proteção contra água IPX6."
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "sourceHash": "34ae3ce99c11294f",
+      "updatedAt": "2026-12-26T23:28:52.509Z",
+      "shortSummary": "Bolsa de quadro da Rockbros confeccionada em tecido Cordura resistente à água e abrasão.",
+      "detailedDescription": "Bolsa de quadro fabricada em tecido Cordura resistente à água e abrasão, com fixação por tiras autocolantes de alta aderência. Possui compartimento estruturado com espuma.",
+      "highlights": [
+        "Tecido Cordura",
+        "Resistente à água",
+        "Fixação com tiras autocolantes"
+      ],
+      "idealFor": [],
+      "searchSynonyms": [
+        "bolsa de quadro bicicleta",
+        "bolsa bike",
+        "bolsa quadro",
+        "bolsa impermeável bicicleta"
+      ],
+      "faq": []
+    },
+    {
+      "id": 6,
+      "sourceHash": "b730ad7396bd8d10",
+      "updatedAt": "2026-12-26T23:28:55.805Z",
+      "shortSummary": "Bomba de ar portátil de alta pressão com corpo em alumínio e bico SmartHead.",
+      "detailedDescription": "Bomba de ar portátil com corpo compacto em alumínio usinado e capacidade de até 160 PSI / 11 bar. Possui bico SmartHead que se adapta automaticamente a válvulas Presta e Schrader.",
+      "highlights": [
+        "Corpo em alumínio",
+        "Alta pressão (160 PSI / 11 bar)",
+        "Bico SmartHead"
+      ],
+      "idealFor": [
+        "inflar pneu"
+      ],
+      "searchSynonyms": [
+        "bomba de ar bicicleta",
+        "bomba de ar portátil",
+        "bomba para bike",
+        "inflador de pneu bicicleta"
+      ],
+      "faq": [
+        {
+          "question": "A bomba é compatível com quais tipos de válvula?",
+          "answer": "Ela é compatível com válvulas Presta e Schrader."
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "sourceHash": "2613afafe72df356",
+      "updatedAt": "2026-12-26T23:28:59.157Z",
+      "shortSummary": "Camisa de ciclismo masculina Marcio May Sport com tecnologia Dry, proteção UV50+ e zíper semiautomático.",
+      "detailedDescription": "Camisa de ciclismo masculina com tecido de rápida evaporação e proteção solar UV50+. Possui zíper semiautomático de abertura total, 3 bolsos traseiros e faixas refletivas de segurança.",
+      "highlights": [
+        "Tecnologia Dry",
+        "Proteção UV50+",
+        "3 bolsos traseiros"
+      ],
+      "idealFor": [
+        "ciclismo"
+      ],
+      "searchSynonyms": [
+        "camisa ciclismo masculina",
+        "roupa ciclismo masculina",
+        "camisa bike masculina",
+        "camisa pedal masculina",
+        "camisa ciclismo",
+        "roupa ciclismo"
+      ],
+      "faq": [
+        {
+          "question": "Qual o tipo de proteção solar oferecida pela camisa?",
+          "answer": "A camisa oferece proteção solar UV50+."
+        },
+        {
+          "question": "Quantos bolsos a camisa possui?",
+          "answer": "A camisa possui 3 bolsos traseiros."
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "sourceHash": "1f8c6f68611eef2e",
+      "updatedAt": "2026-12-26T23:29:02.690Z",
+      "shortSummary": "Óculos de ciclismo Shimano Technium com armação em Grilamid TR90 e lente polarizada com proteção UVA/UVB.",
+      "detailedDescription": "Óculos de ciclismo com armação anatômica em Grilamid TR90 e lente Ridescape de alto contraste. Possuem proteção total UVA/UVB e pontas das hastes em TPE emborrachado antiderrapante.",
+      "highlights": [
+        "Armação em Grilamid TR90",
+        "Lente Ridescape polarizada",
+        "Proteção UVA/UVB"
+      ],
+      "idealFor": [
+        "ciclismo"
+      ],
+      "searchSynonyms": [
+        "óculos ciclismo",
+        "óculos bike",
+        "óculos shimano",
+        "óculos polarizado",
+        "óculos solar ciclismo"
+      ],
+      "faq": [
+        {
+          "question": "Qual o material da armação dos óculos?",
+          "answer": "A armação é feita em Grilamid TR90."
+        },
+        {
+          "question": "Qual o tipo de proteção UV oferecida pelas lentes?",
+          "answer": "As lentes oferecem proteção total UVA/UVB."
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "sourceHash": "c706b962af382dd1",
+      "updatedAt": "2026-12-26T23:29:05.473Z",
+      "shortSummary": "Óculos esportivos Ducati Speed com lente UV400 e design aerodinâmico.",
+      "detailedDescription": "Óculos esportivos com lente UV400 e design aerodinâmico. Possuem ajuste seguro para maior conforto durante o uso.",
+      "highlights": [
+        "Lente UV400",
+        "Ajuste seguro",
+        "Design aerodinâmico"
+      ],
+      "idealFor": [
+        "ciclismo",
+        "pedalar",
+        "esporte"
+      ],
+      "searchSynonyms": [
+        "óculos ciclismo",
+        "óculos bike",
+        "óculos esportivo",
+        "óculos uv400"
+      ],
+      "faq": [
+        {
+          "question": "Qual o tipo de proteção UV as lentes oferecem?",
+          "answer": "As lentes oferecem proteção UV400."
+        }
+      ]
+    }
+  ]
+}

@@ -131,6 +131,40 @@ export async function fetchProducts(): Promise<Product[]> {
   }));
 }
 
+export type SemanticSearchProduct = Product & {
+  score: number;
+};
+
+export async function searchProducts(query: string): Promise<SemanticSearchProduct[]> {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return [];
+  }
+
+  const response = await fetchWithTimeout(`/api/search?q=${encodeURIComponent(trimmed)}`);
+  const data = await parseJson<SemanticSearchProduct[] | ApiErrorBody>(response);
+
+  if (response.status === 429) {
+    throw new ApiError(RATE_LIMIT_MESSAGE, 429);
+  }
+
+  if (!response.ok) {
+    const message = data && !Array.isArray(data) ? data.message : undefined;
+    throw new ApiError(message || `Falha na busca semântica: ${response.status}`, response.status);
+  }
+
+  if (!Array.isArray(data)) {
+    throw new ApiError('Resposta inválida na busca semântica.', response.status);
+  }
+
+  return data.map((product) => ({
+    ...product,
+    id: toSafeNumber(product.id),
+    price: toSafeNumber(product.price),
+    score: toSafeNumber(product.score),
+  }));
+}
+
 export async function fetchCart(): Promise<ApiCartItem[]> {
   const data = await authRequestJson<CartResponse>(
     '/api/cart',

@@ -5,19 +5,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PedalHub</title>
-  <meta name="description" content="Bicicletas, acessórios e vestuário para ciclismo com qualidade garantida, envio rápido e compra segura." />
+  <meta name="description"
+    content="Bicicletas, acessórios e vestuário para ciclismo com qualidade garantida, envio rápido e compra segura." />
   <link rel="canonical" href="https://d248kl1fcf06mh.cloudfront.net/" />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="pt_BR" />
   <meta property="og:site_name" content="PedalHub" />
   <meta property="og:title" content="PedalHub" />
-  <meta property="og:description" content="Bicicletas, acessórios e vestuário para ciclismo com qualidade garantida, envio rápido e compra segura." />
+  <meta property="og:description"
+    content="Bicicletas, acessórios e vestuário para ciclismo com qualidade garantida, envio rápido e compra segura." />
   <meta property="og:url" content="https://d248kl1fcf06mh.cloudfront.net/" />
   <meta property="og:image" content="https://d248kl1fcf06mh.cloudfront.net/images/banners/ciclistas.webp" />
   <meta property="og:image:alt" content="PedalHub" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="PedalHub" />
-  <meta name="twitter:description" content="Bicicletas, acessórios e vestuário para ciclismo com qualidade garantida, envio rápido e compra segura." />
+  <meta name="twitter:description"
+    content="Bicicletas, acessórios e vestuário para ciclismo com qualidade garantida, envio rápido e compra segura." />
   <meta name="twitter:image" content="https://d248kl1fcf06mh.cloudfront.net/images/banners/ciclistas.webp" />
 
   <script type="application/ld+json">
@@ -234,27 +237,31 @@
   <main class="container flex-grow-1 py-4">
     <!-- Filters Section -->
     <section class="filters-section">
-      <div class="row g-4 align-items-end">
+      <div class="row g-4 align-items-start">
         <!-- Search -->
         <div class="col-12 col-md-6">
-          <label for="search-input" class="form-label fw-bold mb-2">
-            <i class="bi bi-search"></i> Buscar Produtos
+          <label for="search-input" class="form-label fw-bold text-dark d-flex align-items-center mb-2">
+            <i class="bi bi-search text-warning me-2"></i> Buscar Produtos
           </label>
-          <div class="search-wrapper">
-            <i class="bi bi-search"></i>
-            <input type="text" id="search-input" class="form-control" placeholder="Digite o nome ou descrição..."
-              aria-label="Buscar produtos" />
-          </div>
+          <form id="search-form" role="search" class="search-pill-bar">
+            <input type="text" id="search-input" class="form-control search-pill-input" maxlength="200"
+              placeholder="Busque por ideia ou produto..." aria-label="Buscar produtos" />
+            <button id="btn-search-clear" type="button" class="search-pill-clear d-none" title="Limpar busca"
+              aria-label="Limpar busca">
+              <i class="bi bi-x-lg"></i>
+            </button>
+            <button id="btn-search-submit" type="submit" class="btn btn-warning fw-semibold search-pill-submit">
+              Buscar
+            </button>
+          </form>
+          <p id="search-status" class="small text-muted mb-0 mt-2 d-none" aria-live="polite"></p>
         </div>
 
         <!-- Category Filters -->
         <div class="col-12 col-md-6">
-          <span id="category-filters-label"
-            class="form-label fw-bold small text-dark d-flex align-items-center gap-2 mb-2">
-            <i class="bi bi-funnel text-warning"></i>
-            Categorias
-          </span>
-
+          <p id="category-filters-label" class="form-label fw-bold text-dark d-flex align-items-center mb-2">
+            <i class="bi bi-funnel text-warning me-2"></i> Categorias
+          </p>
           <!-- Linha Única no Mobile (overflow-x-auto) / Flex no Desktop (flex-md-wrap) -->
           <div class="d-flex flex-nowrap flex-md-wrap gap-2 overflow-x-auto pb-2 pb-md-0" id="category-filters"
             role="group" aria-labelledby="category-filters-label">

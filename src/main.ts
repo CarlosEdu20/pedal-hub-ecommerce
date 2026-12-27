@@ -1,7 +1,7 @@
 import type { ApiCartItem, CartItem, Product } from './types';
 import { formatCurrency, renderCart, renderOrders, renderOrdersError, renderOrdersLoading, renderProducts, renderProductsError } from './dom';
 
-import { ApiError, clearCart, createOrder, fetchCart, fetchOrders, fetchProducts, saveCart, fetchEnrichedCatalog } from './api';
+import { ApiError, clearCart, createOrder, fetchCart, fetchOrders, fetchProducts, saveCart, fetchEnrichedCatalog, searchProducts } from './api';
 
 import { getAuthToken, getCurrentUser, handleAuthCallback, login, logout, type AuthUser } from './auth';
 
@@ -81,10 +81,12 @@ const showToast = (message: string): void => {
 
 // 1. Estado da aplicação
 let allProducts: Product[] = [];
+let semanticResults: typeof allProducts | null = null;
+let activeSearchQuery = '';
+let latestSearchId = 0;
 let cart: CartItem[] = [];
 let currentUser: AuthUser | null = null;
 let selectedCategory = 'all';
-let searchTerm = '';
 let isLoadingOrders = false;
 let isSyncingCart = false;
 let hasPendingCartSync = false;
@@ -244,45 +246,127 @@ const loadUserCart = async (): Promise<void> => {
   }
 };
 
-// 4. Lógica de filtragem e busca
+// 4. Lógica de filtragem e busca semântica
 
-const normalizeSearchText = (text: string): string =>
-  text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+const updateSearchStatus = (message: string, variant: 'muted' | 'danger' = 'muted'): void => {
+  const statusEl = document.getElementById('search-status');
+  if (!statusEl) return;
+
+  statusEl.textContent = message;
+  statusEl.classList.toggle('d-none', !message);
+  statusEl.classList.toggle('text-danger', variant === 'danger');
+  statusEl.classList.toggle('text-muted', variant === 'muted');
+};
 
 const applyFilters = (): void => {
-  const term = normalizeSearchText(searchTerm);
+  const source = semanticResults ?? allProducts;
+  const filtered = source.filter(
+    (product) =>
+      selectedCategory === 'all' || product.category.toLowerCase() === selectedCategory.toLowerCase()
+  );
 
-  const filtered = allProducts.filter((product) => {
-    const matchesCategory = selectedCategory === 'all' || product.category.toLowerCase() === selectedCategory.toLowerCase();
-
-    if (!matchesCategory) return false;
-    if (!term) return true;
-
-    const enrichment = product.enrichment;
-    const searchableFields = [product.name, product.category, product.description, enrichment?.shortSummary,
-    ...(enrichment?.highlights ?? []),
-    ...(enrichment?.searchSynonyms ?? []),
-    ];
-
-    return searchableFields.some(
-      (field) => field && normalizeSearchText(field).includes(term)
-    );
-  });
+  if (semanticResults !== null && activeSearchQuery) {
+    const categorySuffix = selectedCategory === 'all' ? '' : ` em ${selectedCategory}`;
+    const label = filtered.length === 1 ? 'resultado' : 'resultados';
+    updateSearchStatus(`${filtered.length} ${label} para "${activeSearchQuery}"${categorySuffix}.`);
+  }
 
   renderProducts(filtered);
 };
 
+const resetSearch = (): void => {
+  latestSearchId += 1;
+  const hadResults = semanticResults !== null;
+  semanticResults = null;
+  activeSearchQuery = '';
+
+  const submitBtn = document.getElementById('btn-search-submit') as HTMLButtonElement | null;
+  const clearBtn = document.getElementById('btn-search-clear');
+
+  if (submitBtn) {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Buscar';
+  }
+  clearBtn?.classList.add('d-none');
+  updateSearchStatus('');
+
+  if (hadResults) {
+    applyFilters();
+  }
+};
+
+const runSemanticSearch = async (rawQuery: string): Promise<void> => {
+  const query = rawQuery.trim();
+  if (!query) {
+    resetSearch();
+    return;
+  }
+
+  const requestId = ++latestSearchId;
+  const submitBtn = document.getElementById('btn-search-submit') as HTMLButtonElement | null;
+  const clearBtn = document.getElementById('btn-search-clear');
+
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Buscando...';
+  }
+  clearBtn?.classList.remove('d-none');
+  updateSearchStatus(`Buscando produtos para "${query}"...`);
+
+  try {
+    const results = await searchProducts(query);
+    if (requestId !== latestSearchId) return;
+
+    const enrichmentById = new Map(allProducts.map((product) => [product.id, product.enrichment]));
+
+    semanticResults = results.map((item) => {
+      const enrichment = enrichmentById.get(item.id);
+      return enrichment ? { ...item, enrichment } : item;
+    });
+    activeSearchQuery = query;
+    applyFilters();
+  } catch (error) {
+    if (requestId !== latestSearchId) return;
+
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'Erro ao realizar busca semântica. Tente novamente.';
+    updateSearchStatus(message, 'danger');
+  } finally {
+    if (requestId === latestSearchId && submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Buscar';
+    }
+  }
+};
+
 const setupFilters = (): void => {
+  const searchForm = document.getElementById('search-form') as HTMLFormElement | null;
   const searchInput = document.getElementById('search-input') as HTMLInputElement | null;
+  const clearBtn = document.getElementById('btn-search-clear');
   const categoryContainer = document.getElementById('category-filters');
 
-  searchInput?.addEventListener('input', (event) => {
-    const target = event.target as HTMLInputElement;
-    searchTerm = target.value.trim();
-    applyFilters();
+  searchForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    void runSemanticSearch(searchInput?.value ?? '');
+  });
+
+  searchInput?.addEventListener('input', () => {
+    const hasValue = Boolean(searchInput.value.trim());
+    clearBtn?.classList.toggle('d-none', !hasValue);
+
+    if (!hasValue) {
+      resetSearch();
+    }
+  });
+
+  clearBtn?.addEventListener('click', () => {
+    if (searchInput) {
+      searchInput.value = '';
+      searchInput.focus();
+    }
+    resetSearch();
   });
 
   categoryContainer?.querySelectorAll('button').forEach((btn) => {

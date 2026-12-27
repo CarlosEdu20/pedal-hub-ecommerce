@@ -23,9 +23,11 @@ import * as sqs from 'aws-cdk-lib/aws-sqs';
 import { Construct } from 'constructs';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import * as cr from 'aws-cdk-lib/custom-resources';
+import * as iam from 'aws-cdk-lib/aws-iam';
 
 
 const ORDERS_USER_INDEX_NAME = 'userId-createdAt-index';
+const EMBEDDING_MODEL_ID = 'cohere.embed-multilingual-v3';
 
 export class BackendStack extends cdk.Stack {
   public readonly httpApi: apigwv2.HttpApi;
@@ -238,6 +240,45 @@ export class BackendStack extends cdk.Stack {
       ),
     });
 
+    // Busca semântica de produtos (índice vetorial em memória + Bedrock Embeddings + DynamoDB)
+    const embeddingsJsonPath = path.join(__dirname, '../data/product-embeddings.json');
+
+    const searchFn = new NodejsFunction(this, 'SearchFn', {
+      ...commonLambdaProps,
+      functionName: 'pedalhub-search',
+      entry: path.join(__dirname, '../lambda/search.ts'),
+      logGroup: createLogGroup('SearchLogGroup'),
+      bundling: {
+        commandHooks: {
+          beforeBundling: () => [],
+          beforeInstall: () => [],
+          afterBundling: (_inputDir: string, outputDir: string) => [
+            `node -e "const fs=require('fs');fs.copyFileSync(process.argv[1],process.argv[2]);" ${JSON.stringify(embeddingsJsonPath)} ${JSON.stringify(path.join(outputDir, 'product-embeddings.json'))}`,
+          ],
+        },
+      },
+      environment: {
+        PRODUCTS_TABLE_NAME: productsTable.tableName,
+        EMBEDDING_MODEL_ID,
+      },
+    });
+
+    productsTable.grantReadData(searchFn);
+    searchFn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['bedrock:InvokeModel'],
+        resources: [
+          `arn:aws:bedrock:${this.region}::foundation-model/${EMBEDDING_MODEL_ID}`,
+        ],
+      })
+    );
+
+    const searchRoutes = this.httpApi.addRoutes({
+      path: '/api/search',
+      methods: [apigwv2.HttpMethod.GET],
+      integration: new HttpLambdaIntegration('SearchIntegration', searchFn),
+    });
+
     // 6. Carrinho isolado por usuário (DynamoDB + Lambda protegida por JWT)
     const cartsTable = new dynamodb.Table(this, 'CartsTable', {
       tableName: 'PedalHub-Carts',
@@ -396,7 +437,18 @@ export class BackendStack extends cdk.Stack {
           ThrottlingRateLimit: 5,
           ThrottlingBurstLimit: 10,
         },
+        'GET /api/search': {
+          ThrottlingRateLimit: 5,
+          ThrottlingBurstLimit: 10,
+        },
       };
+
+      for (const route of searchRoutes) {
+        const cfnRoute = route.node.defaultChild;
+        if (cfnRoute instanceof cdk.CfnResource) {
+          defaultStage.addResourceDependency(cfnRoute);
+        }
+      }
     }
 
     // 9. Observabilidade e FinOps (SNS + CloudWatch Alarm na DLQ + AWS Budget)

@@ -7,6 +7,7 @@ export interface Product {
   price: number;
   category: ProductCategory;
   image: string;
+  enrichment?: EnrichedProductRecord;
 }
 
 export interface CartItem {
@@ -67,4 +68,27 @@ export interface OrdersResponse {
   userId: string;
   orders: Order[];
   message?: string;
+}
+
+export interface ProductFaqItem {
+  question: string;
+  answer: string;
+}
+
+export interface EnrichedProductRecord {
+  id: number;
+  sourceHash: string;
+  updatedAt: string;
+  shortSummary: string;
+  detailedDescription: string;
+  highlights: string[];
+  idealFor: string[];
+  searchSynonyms: string[];
+  faq: ProductFaqItem[];
+}
+
+export interface EnrichedCatalogFile {
+  generatedAt: string;
+  modelId: string;
+  items: EnrichedProductRecord[];
 }

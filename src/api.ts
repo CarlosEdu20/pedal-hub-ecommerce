@@ -1,5 +1,6 @@
 import { clearLocalSession, getAuthToken } from './auth';
-import type { ApiCartItem, CartResponse, CreateOrderRequest, CreateOrderResponse, Order, OrdersResponse, Product } from './types';
+import type { ApiCartItem, CartResponse, CreateOrderRequest, CreateOrderResponse, EnrichedCatalogFile, EnrichedProductRecord, Order, OrdersResponse, Product } from './types';
+
 
 const RATE_LIMIT_MESSAGE = 'Muitas requisições em sequência. Aguarde alguns segundos e tente novamente.';
 
@@ -189,6 +190,32 @@ export async function createOrder(
     ...data,
     total: toSafeNumber(data.total, 0),
   };
+}
+
+export async function fetchEnrichedCatalog(): Promise<Map<number, EnrichedProductRecord>> {
+  try {
+    const response = await fetchWithTimeout('/data/products-enriched.json', undefined, 5000);
+    if (!response.ok) {
+      return new Map();
+    }
+
+    const data = await parseJson<Partial<EnrichedCatalogFile>>(response);
+    if (!Array.isArray(data?.items)) {
+      return new Map();
+    }
+
+    const map = new Map<number, EnrichedProductRecord>();
+    for (const item of data.items) {
+      if (item && Number.isFinite(item.id)) {
+        map.set(item.id, item);
+      }
+    }
+
+    return map;
+  } catch (error) {
+    console.warn('Catálogo enriquecido indisponível:', error);
+    return new Map();
+  }
 }
 
 export async function fetchOrders(): Promise<Order[]> {

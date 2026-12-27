@@ -1,7 +1,7 @@
 import type { ApiCartItem, CartItem, Product } from './types';
 import { formatCurrency, renderCart, renderOrders, renderOrdersError, renderOrdersLoading, renderProducts, renderProductsError } from './dom';
 
-import { ApiError, clearCart, createOrder, fetchCart, fetchOrders, fetchProducts, saveCart } from './api';
+import { ApiError, clearCart, createOrder, fetchCart, fetchOrders, fetchProducts, saveCart, fetchEnrichedCatalog } from './api';
 
 import { getAuthToken, getCurrentUser, handleAuthCallback, login, logout, type AuthUser } from './auth';
 
@@ -245,19 +245,31 @@ const loadUserCart = async (): Promise<void> => {
 };
 
 // 4. Lógica de filtragem e busca
+
+const normalizeSearchText = (text: string): string =>
+  text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
 const applyFilters = (): void => {
-  const term = searchTerm.toLowerCase();
+  const term = normalizeSearchText(searchTerm);
 
   const filtered = allProducts.filter((product) => {
-    const matchesCategory =
-      selectedCategory === 'all' ||
-      product.category.toLowerCase() === selectedCategory.toLowerCase();
+    const matchesCategory = selectedCategory === 'all' || product.category.toLowerCase() === selectedCategory.toLowerCase();
 
-    const matchesSearch =
-      product.name.toLowerCase().includes(term) ||
-      product.description.toLowerCase().includes(term);
+    if (!matchesCategory) return false;
+    if (!term) return true;
 
-    return matchesCategory && matchesSearch;
+    const enrichment = product.enrichment;
+    const searchableFields = [product.name, product.category, product.description, enrichment?.shortSummary,
+    ...(enrichment?.highlights ?? []),
+    ...(enrichment?.searchSynonyms ?? []),
+    ];
+
+    return searchableFields.some(
+      (field) => field && normalizeSearchText(field).includes(term)
+    );
   });
 
   renderProducts(filtered);
@@ -593,7 +605,16 @@ const init = async (): Promise<void> => {
     const loadingSpinner = document.getElementById('loading-spinner');
     loadingSpinner?.classList.remove('d-none');
     try {
-      allProducts = await fetchProducts();
+      const [products, enrichmentMap] = await Promise.all([
+        fetchProducts(),
+        fetchEnrichedCatalog(),
+      ]);
+
+      allProducts = products.map((product) => {
+        const enrichment = enrichmentMap.get(product.id);
+        return enrichment ? { ...product, enrichment } : product;
+      });
+
       renderProducts(allProducts);
     } finally {
       loadingSpinner?.classList.add('d-none');

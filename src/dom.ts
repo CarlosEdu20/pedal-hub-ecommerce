@@ -60,7 +60,7 @@ export const renderProducts = (products: Product[]): void => {
     .map((product) => {
       const price = product.price ?? 0;
       const name = escapeHtml(product.name);
-      const description = escapeHtml(product.description || '');
+      const description = escapeHtml(product.enrichment?.shortSummary?.trim() || product.description || ''); 
       const category = escapeHtml(product.category || 'Geral');
       const image = sanitizeImageUrl(product.image);
       const safeProductId = escapeHtml(String(product.id));

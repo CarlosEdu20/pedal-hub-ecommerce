@@ -1,9 +1,9 @@
 import type { ApiCartItem, CartItem, Product } from './types';
 import { formatCurrency, renderCart, renderOrders, renderOrdersError, renderOrdersLoading, renderProducts, renderProductsError } from './dom';
-
 import { ApiError, clearCart, createOrder, fetchCart, fetchOrders, fetchProducts, saveCart, fetchEnrichedCatalog, searchProducts } from './api';
-
 import { getAuthToken, getCurrentUser, handleAuthCallback, login, logout, type AuthUser } from './auth';
+import { initChatWidget } from './chat-widget';
+
 
 // Tipagem leve para o bundle global do Bootstrap 5
 interface BootstrapInstance {
@@ -668,9 +668,22 @@ const setupOrders = (): void => {
   });
 };
 
+const toProductSlug = (name: string): string =>
+  name
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
 // 9. Inicialização
 const init = async (): Promise<void> => {
   try {
+
+    initChatWidget({
+      getProductHref: (product) => `/produtos/${toProductSlug(product.name)}.html`,
+    });
+
     // 1. Processa retorno OAuth2 (?code=...) caso o usuário tenha acabado de logar
     await handleAuthCallback();
 

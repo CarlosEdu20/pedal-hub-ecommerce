@@ -1,22 +1,19 @@
-import * as fs from 'fs';
 import * as path from 'path';
-import { BedrockRuntimeClient, InvokeModelCommand } from '@aws-sdk/client-bedrock-runtime';
+import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { BatchGetCommand, DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
-import { type ProductEmbedding, rankProducts } from './shared/vector-search';
+import {DEFAULT_EMBEDDING_MODEL_ID, embedQuery,loadEmbeddings} from './shared/embeddings';
+import { rankProducts } from './shared/vector-search';
 
-const DEFAULT_EMBEDDING_MODEL_ID = 'cohere.embed-multilingual-v3';
-const EXPECTED_DIMENSIONS = 1024;
 const MAX_QUERY_LENGTH = 200;
 const SEARCH_LIMIT = 5;
 const MIN_SCORE = 0.42;
+const EMBEDDINGS_FILE_PATH = path.join(__dirname, 'product-embeddings.json');
 
 const dynamoClient = new DynamoDBClient({});
 const docClient = DynamoDBDocumentClient.from(dynamoClient);
 const bedrockClient = new BedrockRuntimeClient({});
-
-let cachedEmbeddings: ProductEmbedding[] | null = null;
 
 const jsonResponse = (
     statusCode: number,
@@ -30,81 +27,6 @@ const jsonResponse = (
     },
     body: JSON.stringify(body),
 });
-
-const isNumberArray = (value: unknown): value is number[] =>
-    Array.isArray(value) && value.every((n) => typeof n === 'number' && Number.isFinite(n));
-
-const isOptionalString = (value: unknown): value is string | undefined =>
-    value === undefined || typeof value === 'string';
-
-const isValidEmbedding = (item: unknown): item is ProductEmbedding => {
-    if (typeof item !== 'object' || item === null) return false;
-    const candidate = item as Record<string, unknown>;
-
-    return (
-        typeof candidate.id === 'number' &&
-        Number.isFinite(candidate.id) &&
-        isNumberArray(candidate.vector) &&
-        candidate.vector.length === EXPECTED_DIMENSIONS &&
-        isOptionalString(candidate.lexicalPrimary) &&
-        isOptionalString(candidate.lexicalSecondary)
-    );
-};
-
-const loadEmbeddings = (): ProductEmbedding[] => {
-    if (!cachedEmbeddings) {
-        const filePath = path.join(__dirname, 'product-embeddings.json');
-        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as unknown;
-
-        if (!Array.isArray(parsed)) {
-            throw new Error('Arquivo de embeddings inválido.');
-        }
-
-        for (const item of parsed) {
-            if (!isValidEmbedding(item)) {
-                throw new Error('Entrada de embedding inválida: esperado id numérico, vetor com ${EXPECTED_DIMENSIONS} dimensões e campos lexicais opcionais como string.');
-            }
-        }
-
-        cachedEmbeddings = parsed;
-    }
-    return cachedEmbeddings;
-};
-
-const embedQuery = async (text: string, modelId: string): Promise<number[]> => {
-    if (!modelId.startsWith('cohere.embed-')) {
-        throw new Error(`EMBEDDING_MODEL_ID incompatível com o payload Cohere: "${modelId}". Use "${DEFAULT_EMBEDDING_MODEL_ID}".`);
-    }
-
-    const response = await bedrockClient.send(
-        new InvokeModelCommand({
-            modelId,
-            contentType: 'application/json',
-            accept: 'application/json',
-            body: JSON.stringify({
-                texts: [text],
-                input_type: 'search_query',
-                truncate: 'END',
-            }),
-        })
-    );
-
-    const decoded = new TextDecoder().decode(response.body);
-    const parsed = JSON.parse(decoded) as { embeddings?: unknown };
-
-    if (!Array.isArray(parsed.embeddings) || parsed.embeddings.length !== 1) {
-        throw new Error('Resposta de embedding inválida do Bedrock.');
-    }
-
-    const [vector] = parsed.embeddings;
-    if (!isNumberArray(vector) || vector.length !== EXPECTED_DIMENSIONS) {
-        throw new Error(
-            `Dimensão de embedding inesperada: esperado ${EXPECTED_DIMENSIONS} dimensões.`
-        );
-    }
-
-    return vector;
-};
 
 export const handler = async (
     event: APIGatewayProxyEventV2
@@ -134,8 +56,8 @@ export const handler = async (
     }
 
     try {
-        const embeddings = loadEmbeddings();
-        const queryVector = await embedQuery(query, modelId);
+        const embeddings = loadEmbeddings(EMBEDDINGS_FILE_PATH);
+        const queryVector = await embedQuery(bedrockClient, query, modelId);
         const ranked = rankProducts(queryVector, embeddings, {
             limit: SEARCH_LIMIT,
             minScore: MIN_SCORE,
@@ -157,9 +79,7 @@ export const handler = async (
         );
 
         const items = result.Responses?.[tableName] ?? [];
-        const byId = new Map<number, Record<string, unknown>>(
-            items.map((item) => [Number(item.id), item])
-        );
+        const byId = new Map<number, Record<string, unknown>>(items.map((item) => [Number(item.id), item]));
 
         const products = ranked
             .map(({ id, score }) => {

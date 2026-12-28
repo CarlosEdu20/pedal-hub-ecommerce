@@ -308,8 +308,8 @@ describe('BackendStack (CDK Assertions)', () => {
         });
     });
 
-    it('cria 9 LogGroups dedicados com retenção de 14 dias e os vincula às Lambdas', () => {
-        template.resourceCountIs('AWS::Logs::LogGroup', 9);
+    it('cria 10 LogGroups dedicados com retenção de 14 dias e os vincula às Lambdas', () => {
+        template.resourceCountIs('AWS::Logs::LogGroup', 10);
 
         const logGroups = template.findResources('AWS::Logs::LogGroup');
         for (const resource of Object.values(logGroups)) {

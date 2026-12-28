@@ -143,7 +143,7 @@ export const handler = async (event: SQSEvent): Promise<SQSBatchResponse> => {
       );
 
       console.log(`Pedido ${order.orderId} (usuário ${order.userId}) confirmado com estoque atualizado.`);
-    
+
     } catch (error) {
       if (error instanceof TransactionCanceledException) {
         const reasons = error.CancellationReasons ?? [];

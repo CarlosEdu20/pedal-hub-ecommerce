@@ -165,6 +165,88 @@ export async function searchProducts(query: string): Promise<SemanticSearchProdu
   }));
 }
 
+export interface ChatHistoryMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface ChatProductCard {
+  id: number;
+  name: string;
+  category: string;
+  price: number;
+  stock: number;
+  image: string;
+}
+
+export interface ChatResponse {
+  answer: string;
+  products: ChatProductCard[];
+  grounded: boolean;
+}
+
+export async function askAssistant(
+  message: string,
+  history: ChatHistoryMessage[] = []
+): Promise<ChatResponse> {
+  const trimmed = message.trim();
+  if (!trimmed) {
+    throw new ApiError('Informe uma mensagem para o assistente.', 400);
+  }
+
+  const response = await fetchWithTimeout(
+    '/api/chat',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: trimmed,
+        history,
+      }),
+    },
+    25000
+  );
+
+  const data = await parseJson<Partial<ChatResponse> & ApiErrorBody>(response);
+
+  if (response.status === 429) {
+    throw new ApiError(RATE_LIMIT_MESSAGE, 429);
+  }
+
+  if (!response.ok) {
+    throw new ApiError(
+      data?.message || `Falha ao consultar o assistente: ${response.status}`,
+      response.status
+    );
+  }
+
+  if (!data || typeof data.answer !== 'string') {
+    throw new ApiError('Resposta inválida do assistente.', response.status);
+  }
+
+  const products: ChatProductCard[] = Array.isArray(data.products)
+    ? data.products
+        .filter((item): item is ChatProductCard => Boolean(item && typeof item === 'object'))
+        .map((product) => ({
+          id: toSafeNumber(product.id),
+          name: typeof product.name === 'string' ? product.name : '',
+          category: typeof product.category === 'string' ? product.category : '',
+          price: toSafeNumber(product.price),
+          stock: toSafeNumber(product.stock),
+          image: typeof product.image === 'string' ? product.image : '',
+        }))
+        .filter((product) => product.id > 0 && product.name.length > 0)
+    : [];
+
+  return {
+    answer: data.answer,
+    products,
+    grounded: Boolean(data.grounded),
+  };
+}
+
 export async function fetchCart(): Promise<ApiCartItem[]> {
   const data = await authRequestJson<CartResponse>(
     '/api/cart',

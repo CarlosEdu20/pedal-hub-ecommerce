@@ -100,7 +100,7 @@ export const handler = async (
             new UpdateCommand({
                 TableName: tableName,
                 Key: { id: product.id },
-                UpdateExpression:'SET #n = :name, description = :description, price = :price, category = :category, image = :image, stock = if_not_exists(stock, :defaultStock)',
+                UpdateExpression: 'SET #n = :name, description = :description, price = :price, category = :category, image = :image, stock = if_not_exists(stock, :defaultStock)',
                 ExpressionAttributeNames: {
                     '#n': 'name',
                 },

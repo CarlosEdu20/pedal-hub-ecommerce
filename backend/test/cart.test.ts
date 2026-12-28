@@ -3,26 +3,26 @@ import type { APIGatewayProxyEventV2WithJWTAuthorizer } from 'aws-lambda';
 import { handler } from '../lambda/cart';
 
 interface LambdaJsonResponse {
-    statusCode: number;
-    headers?: Record<string, string>;
-    body: string;
+  statusCode: number;
+  headers?: Record<string, string>;
+  body: string;
 }
 
 const makeEvent = (
-    method: string,
-    options: { body?: string; userId?: string | null } = {}
+  method: string,
+  options: { body?: string; userId?: string | null } = {}
 ): APIGatewayProxyEventV2WithJWTAuthorizer => {
-    const userId = options.userId === undefined ? 'user-123' : options.userId;
+  const userId = options.userId === undefined ? 'user-123' : options.userId;
 
-    return {
-        requestContext: {
-            http: { method },
-            authorizer: userId
-                ? { jwt: { claims: { sub: userId } } }
-                : { jwt: { claims: {} } },
-        },
-        body: options.body,
-    } as unknown as APIGatewayProxyEventV2WithJWTAuthorizer;
+  return {
+    requestContext: {
+      http: { method },
+      authorizer: userId
+        ? { jwt: { claims: { sub: userId } } }
+        : { jwt: { claims: {} } },
+    },
+    body: options.body,
+  } as unknown as APIGatewayProxyEventV2WithJWTAuthorizer;
 };
 
 const originalCartsTableName = process.env.CARTS_TABLE_NAME;
@@ -288,7 +288,7 @@ describe('cart Lambda', () => {
   });
 
   it('retorna 500 quando CARTS_TABLE_NAME não está configurada', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest.spyOn(console, 'error').mockImplementation(() => { });
     delete process.env.CARTS_TABLE_NAME;
 
     const ddbSpy = jest.spyOn(DynamoDBDocumentClient.prototype, 'send');
@@ -300,7 +300,7 @@ describe('cart Lambda', () => {
   });
 
   it('retorna 500 quando o DynamoDB lança erro', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest.spyOn(console, 'error').mockImplementation(() => { });
     jest
       .spyOn(DynamoDBDocumentClient.prototype, 'send')
       .mockRejectedValueOnce(new Error('DynamoDB indisponível') as never);

@@ -1,4 +1,4 @@
-import {cosineSimilarity, normalizeSearchText, rankProducts, type ProductEmbedding} from '../lambda/shared/vector-search';
+import { cosineSimilarity, normalizeSearchText, rankProducts, type ProductEmbedding } from '../lambda/shared/vector-search';
 
 const UNIT_X = [1, 0, 0];
 

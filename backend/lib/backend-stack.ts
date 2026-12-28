@@ -28,6 +28,8 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 
 const ORDERS_USER_INDEX_NAME = 'userId-createdAt-index';
 const EMBEDDING_MODEL_ID = 'cohere.embed-multilingual-v3';
+const BEDROCK_CHAT_MODEL_ID = 'google.gemma-3-27b-it';
+
 
 export class BackendStack extends cdk.Stack {
   public readonly httpApi: apigwv2.HttpApi;
@@ -279,6 +281,52 @@ export class BackendStack extends cdk.Stack {
       integration: new HttpLambdaIntegration('SearchIntegration', searchFn),
     });
 
+    // Assistente RAG de produtos (busca híbrida + catálogo ao vivo + Bedrock Converse)
+    const enrichedProductsJsonPath = path.join(
+      __dirname,
+      '../../public/data/products-enriched.json'
+    );
+
+    const chatFn = new NodejsFunction(this, 'ChatFn', {
+      ...commonLambdaProps,
+      timeout: cdk.Duration.seconds(20),
+      functionName: 'pedalhub-chat',
+      entry: path.join(__dirname, '../lambda/chat.ts'),
+      logGroup: createLogGroup('ChatLogGroup'),
+      bundling: {
+        commandHooks: {
+          beforeBundling: () => [],
+          beforeInstall: () => [],
+          afterBundling: (_inputDir: string, outputDir: string) => [
+            `node -e "const fs=require('fs');fs.copyFileSync(process.argv[1],process.argv[2]);" ${JSON.stringify(embeddingsJsonPath)} ${JSON.stringify(path.join(outputDir, 'product-embeddings.json'))}`,
+            `node -e "const fs=require('fs');fs.copyFileSync(process.argv[1],process.argv[2]);" ${JSON.stringify(enrichedProductsJsonPath)} ${JSON.stringify(path.join(outputDir, 'products-enriched.json'))}`,
+          ],
+        },
+      },
+      environment: {
+        PRODUCTS_TABLE_NAME: productsTable.tableName,
+        EMBEDDING_MODEL_ID,
+        BEDROCK_CHAT_MODEL_ID,
+      },
+    });
+
+    productsTable.grantReadData(chatFn);
+    chatFn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['bedrock:InvokeModel'],
+        resources: [
+          `arn:aws:bedrock:${this.region}::foundation-model/${EMBEDDING_MODEL_ID}`,
+          `arn:aws:bedrock:${this.region}::foundation-model/${BEDROCK_CHAT_MODEL_ID}`,
+        ],
+      })
+    );
+
+    const chatRoutes = this.httpApi.addRoutes({
+      path: '/api/chat',
+      methods: [apigwv2.HttpMethod.POST],
+      integration: new HttpLambdaIntegration('ChatIntegration', chatFn),
+    });
+
     // 6. Carrinho isolado por usuário (DynamoDB + Lambda protegida por JWT)
     const cartsTable = new dynamodb.Table(this, 'CartsTable', {
       tableName: 'PedalHub-Carts',
@@ -441,9 +489,13 @@ export class BackendStack extends cdk.Stack {
           ThrottlingRateLimit: 5,
           ThrottlingBurstLimit: 10,
         },
+        'POST /api/chat': {
+          ThrottlingRateLimit: 2,
+          ThrottlingBurstLimit: 5,
+        },
       };
 
-      for (const route of searchRoutes) {
+      for (const route of [...searchRoutes, ...chatRoutes]) {
         const cfnRoute = route.node.defaultChild;
         if (cfnRoute instanceof cdk.CfnResource) {
           defaultStage.addResourceDependency(cfnRoute);

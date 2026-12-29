@@ -5,18 +5,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PedalHub • Como Fiz</title>
-  <meta
-    name="description"
-    content="Conheça o desenvolvimento do PedalHub: arquitetura AWS Serverless, decisões técnicas, segurança, CI/CD e estimativa de custos."
-  />
+  <meta name="description"
+    content="Conheça o desenvolvimento do PedalHub: arquitetura AWS Serverless, busca semântica híbrida, assistente PedalIA com Amazon Bedrock, segurança, CI/CD e estimativa de custos." />
   <link rel="canonical" href="https://d248kl1fcf06mh.cloudfront.net/como-fiz.html" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="PedalHub" />
   <meta property="og:title" content="PedalHub • Como Fiz" />
-  <meta
-    property="og:description"
-    content="Conheça o desenvolvimento do PedalHub: arquitetura AWS Serverless, decisões técnicas, segurança, CI/CD e estimativa de custos."
-  />
+  <meta property="og:description"
+    content="Conheça o desenvolvimento do PedalHub: arquitetura AWS Serverless, busca semântica híbrida, assistente PedalIA com Amazon Bedrock, segurança, CI/CD e estimativa de custos." />
   <meta property="og:url" content="https://d248kl1fcf06mh.cloudfront.net/como-fiz.html" />
   <meta property="og:image" content="https://d248kl1fcf06mh.cloudfront.net/images/banners/ciclistas.webp" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -26,12 +22,8 @@
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
 
   <!-- 1. Bootstrap CSS -->
-  <link
-    rel="stylesheet"
-    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-    integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
-    crossorigin="anonymous"
-  />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous" />
 
   <!-- 2. Bootstrap Icons sem bloqueio de renderização -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
@@ -49,7 +41,7 @@
       "@context": "https://schema.org",
       "@type": "TechArticle",
       "headline": "Processo de Desenvolvimento • PedalHub",
-      "description": "Conheça o desenvolvimento do PedalHub: arquitetura AWS Serverless, decisões técnicas, segurança, CI/CD e estimativa de custos.",
+      "description": "Conheça o desenvolvimento do PedalHub: arquitetura AWS Serverless, busca semântica híbrida, assistente PedalIA com Amazon Bedrock, segurança, CI/CD e estimativa de custos.",
       "url": "https://d248kl1fcf06mh.cloudfront.net/como-fiz.html",
       "image": "https://d248kl1fcf06mh.cloudfront.net/images/banners/ciclistas.webp",
       "inLanguage": "pt-BR",
@@ -85,8 +77,9 @@
       <span class="badge bg-warning text-dark fw-bold text-uppercase px-3 py-2 rounded-pill mb-3">Relatório
         Técnico</span>
       <h1 class="display-6 fw-bold text-white mb-2">Processo de Desenvolvimento • PedalHub</h1>
-      <p class="text-light-emphasis fs-6 mb-0">Documentação das decisões técnicas, arquitetura serverless na AWS,
-        segurança e estimativa de custos adotados no projeto.</p>
+      <p class="text-light-emphasis fs-6 mb-0">Documentação das decisões técnicas, arquitetura serverless na AWS, busca
+        semântica híbrida, assistente PedalIA com Amazon Bedrock, segurança e estimativa de custos adotados no projeto.
+      </p>
     </div>
 
     <!-- 0. Vídeo de Demonstração -->
@@ -102,8 +95,8 @@
         </video>
       </div>
       <div class="text-secondary small mt-2 d-flex align-items-center justify-content-between">
-        <span><i class="bi bi-info-circle me-1" aria-hidden="true"></i> Demonstração do fluxo funcional do catálogo, do carrinho e da
-          experiência responsiva.</span>
+        <span><i class="bi bi-info-circle me-1" aria-hidden="true"></i> Demonstração do fluxo funcional do catálogo, do
+          carrinho e da experiência responsiva.</span>
       </div>
     </section>
 
@@ -114,9 +107,9 @@
       </h2>
       <p class="text-light como-fiz-text como-fiz-text-spaced">
         O projeto foi implementado com <strong>TypeScript</strong> e <strong>Vite</strong> como base de execução, com
-        foco em simplicidade operacional, tipagem forte e manipulação direta do DOM. Essa decisão reduz a camada de
-        abstração desnecessária, melhora a previsibilidade do comportamento e favorece uma implementação mais enxuta,
-        sem perder escalabilidade para evoluções futuras.
+        foco em simplicidade operacional, tipagem forte e manipulação direta do DOM. Essa decisão reduz camadas de
+        abstração desnecessárias, melhora a previsibilidade do comportamento e mantém a implementação enxuta mesmo após
+        a entrada da busca semântica e do assistente virtual <strong>PedalIA</strong>.
       </p>
 
       <div class="row g-3 mt-1">
@@ -124,9 +117,9 @@
           <div class="p-3 rounded-3 bg-secondary bg-opacity-10 border border-secondary border-opacity-25 h-100">
             <span class="badge bg-warning text-dark font-monospace fw-bold mb-2">src/types.ts</span>
             <p class="small text-light mb-0 como-fiz-card-text">
-              Centraliza os contratos de domínio da aplicação, como <code>Product</code> e <code>CartItem</code>. A
-              tipagem explícita reduz erros de runtime e aumenta a segurança ao evoluir o comportamento do catálogo e do
-              checkout.
+              Centraliza os contratos de domínio da aplicação, como <code>Product</code>, <code>CartItem</code> e os
+              tipos das respostas da busca e do chat. A tipagem explícita reduz erros de runtime e dá mais segurança ao
+              evoluir o catálogo, o checkout e as integrações com a API.
             </p>
           </div>
         </div>
@@ -135,9 +128,20 @@
           <div class="p-3 rounded-3 bg-secondary bg-opacity-10 border border-secondary border-opacity-25 h-100">
             <span class="badge bg-warning text-dark font-monospace fw-bold mb-2">src/api.ts</span>
             <p class="small text-light mb-0 como-fiz-card-text">
-              Responsável por carregar os dados do catálogo de forma assíncrona, mantendo a camada de visualização
-              desacoplada da fonte de dados. A estratégia de tratamento com <code>try/catch</code> torna o fluxo mais
-              resiliente em ambiente real.
+              Centraliza a comunicação HTTP com a API na AWS — catálogo (<code>/api/products</code>), busca híbrida
+              (<code>/api/search</code>), assistente PedalIA (<code>/api/chat</code>), carrinho e pedidos — mantendo a
+              interface desacoplada e tratando falhas de rede com <code>try/catch</code>.
+            </p>
+          </div>
+        </div>
+
+        <div class="col-12 col-md-6">
+          <div class="p-3 rounded-3 bg-secondary bg-opacity-10 border border-secondary border-opacity-25 h-100">
+            <span class="badge bg-warning text-dark font-monospace fw-bold mb-2">src/auth.ts</span>
+            <p class="small text-light mb-0 como-fiz-card-text">
+              Implementa o fluxo de autenticação com o <strong>Amazon Cognito</strong> utilizando <strong>OAuth 2.0 +
+                PKCE</strong>, gerenciando login, logout e envio seguro do token JWT apenas nas rotas autenticadas de
+              carrinho e pedidos.
             </p>
           </div>
         </div>
@@ -146,9 +150,20 @@
           <div class="p-3 rounded-3 bg-secondary bg-opacity-10 border border-secondary border-opacity-25 h-100">
             <span class="badge bg-warning text-dark font-monospace fw-bold mb-2">src/dom.ts</span>
             <p class="small text-light mb-0 como-fiz-card-text">
-              Guarda a lógica de renderização da interface: cards do catálogo, atualização do offcanvas do carrinho,
-              alternância de feedback e sanitização com <code>escapeHtml</code> contra XSS. Essa separação mantém a
-              apresentação previsível e segura.
+              Guarda a lógica de renderização da interface: cards do catálogo, offcanvas do carrinho, histórico de
+              pedidos, sanitização de texto com <code>escapeHtml</code> e validação de URLs de imagem contra XSS.
+            </p>
+          </div>
+        </div>
+
+        <div class="col-12 col-md-6">
+          <div class="p-3 rounded-3 bg-secondary bg-opacity-10 border border-secondary border-opacity-25 h-100">
+            <span class="badge bg-warning text-dark font-monospace fw-bold mb-2">src/chat-widget.ts</span>
+            <p class="small text-light mb-0 como-fiz-card-text">
+              Implementa o widget do assistente <strong>PedalIA</strong> na loja. Todas as mensagens do usuário,
+              respostas da IA e cards recomendados são montados exclusivamente com <code>document.createElement</code> e
+              <code>textContent</code> (sem <code>innerHTML</code>), com validação de miniaturas em
+              <code>sanitizeImageUrl</code>.
             </p>
           </div>
         </div>
@@ -157,26 +172,33 @@
           <div class="p-3 rounded-3 bg-secondary bg-opacity-10 border border-secondary border-opacity-25 h-100">
             <span class="badge bg-warning text-dark font-monospace fw-bold mb-2">src/main.ts</span>
             <p class="small text-light mb-0 como-fiz-card-text">
-              Atua como orquestrador da aplicação, coordenando filtros, busca, sincronização sequencial do carrinho
-              (evitando <em>race conditions</em>) e inicialização do estado. O fluxo centralizado torna a lógica mais
-              previsível e fácil de expandir.
+              Atua como orquestrador da loja, coordenando filtros, integração da barra de busca híbrida, inicialização
+              do widget PedalIA e sincronização sequencial do carrinho (evitando <em>race conditions</em>).
             </p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 2. Catálogo e Imagens -->
+    <!-- 2. Catálogo, Enriquecimento e SEO/GEO -->
     <section class="mb-5">
       <h2 class="fs-4 fw-bold text-warning d-flex align-items-center gap-2 mb-3">
-        <i class="bi bi-database-check" aria-hidden="true"></i> 2. Catálogo Desacoplado e Otimização de Assets
+        <i class="bi bi-database-check" aria-hidden="true"></i> 2. Catálogo Desacoplado, Enriquecimento e SEO/GEO
       </h2>
       <p class="text-light como-fiz-text como-fiz-text-spaced">
-        O catálogo de produtos foi externalizado inicialmente em <code>public/data/products.json</code> e estruturado
-        para consumo via API, mantendo a fonte de dados separada da camada de apresentação. As imagens foram
-        padronizadas em <strong>WebP</strong> e nomeadas em <em>kebab-case</em> com convenções semânticas, como
-        <code>bicicleta-caloi-explorer.webp</code>, o que reduz o peso das páginas, melhora a manutenção e evita
-        problemas de roteamento no deploy.
+        O catálogo base em <code>public/data/products.json</code> passa por um pipeline offline de enriquecimento
+        (<code>scripts/enrichment/</code>) apoiado pelo <strong>Amazon Bedrock</strong>, gerando o arquivo
+        <code>public/data/products-enriched.json</code> sem inventar especificações inexistentes, e por um script
+        offline de vetorização (<code>backend/scripts/generate-embeddings.ts</code>) que produz
+        <code>backend/data/product-embeddings.json</code> para a busca híbrida e o RAG.
+      </p>
+      <p class="text-light como-fiz-text mb-0">
+        Durante o <code>npm run build</code>, o script <code>scripts/generate-geo.mjs</code> pré-renderiza o catálogo na
+        página inicial e gera páginas estáticas por produto (<code>/produtos/&lt;slug&gt;.html</code>), dados
+        estruturados em <strong>JSON-LD</strong> válidos pelo Schema.org, <code>sitemap.xml</code> e
+        <code>llms.txt</code> — otimizando buscadores e motores generativos sem depender de SSR. As imagens foram
+        padronizadas em <strong>WebP</strong> com nomes em <em>kebab-case</em>, como
+        <code>bicicleta-caloi-explorer.webp</code>.
       </p>
     </section>
 
@@ -203,57 +225,93 @@
       </div>
     </section>
 
-    <!-- 4. Integração Contínua -->
+    <!-- 4. Integração Contínua e Testes -->
     <section class="mb-5">
       <h2 class="fs-4 fw-bold text-warning d-flex align-items-center gap-2 mb-3">
-        <i class="bi bi-shield-check" aria-hidden="true"></i> 4. Validação Automatizada e Integração Contínua
+        <i class="bi bi-shield-check" aria-hidden="true"></i> 4. Testes Automatizados e Integração Contínua
       </h2>
       <p class="text-light mb-3 como-fiz-text">
-        A qualidade de entrega foi reforçada pela adoção de um pipeline de integração contínua em <strong>GitHub
-          Actions</strong> (<code>.github/workflows/ci.yml</code>), com etapas automatizadas para garantir consistência
-        e reduzir regressões durante o desenvolvimento.
+        A qualidade de entrega é garantida por <strong>11 suítes e 113 testes automatizados</strong> em Jest no back-end
+        (cobrindo stack CDK, rotas da API, busca híbrida, embeddings e proteções do PedalIA) somados ao pipeline de
+        integração contínua em <strong>GitHub Actions</strong> (<code>.github/workflows/ci.yml</code>), que valida
+        tipagem, build estático de SEO/GEO, testes e síntese da infraestrutura.
       </p>
       <div class="p-3 rounded-3 bg-black bg-opacity-50 border border-secondary border-opacity-25 font-monospace small">
         <div class="text-warning fw-bold">Job validate (front-end)</div>
         <div class="text-success"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>npm ci</div>
-        <div class="text-success mt-1"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>npx tsc --noEmit</div>
-        <div class="text-success mt-1"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>npm run build</div>
+        <div class="text-success mt-1"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>npx tsc --noEmit
+        </div>
+        <div class="text-success mt-1"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>npm run build
+          <span class="text-secondary">// inclui SSG, JSON-LD, sitemap.xml e llms.txt</span>
+        </div>
 
         <div class="text-warning fw-bold mt-3">Job backend</div>
-        <div class="text-success"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>npm ci <span class="text-secondary">// raiz: dependências do front-end</span></div>
-        <div class="text-success mt-1"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>npm run build <span class="text-secondary">// raiz: assets para BucketDeployment</span></div>
-        <div class="text-success mt-1"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>cd backend &amp;&amp; npm ci</div>
-        <div class="text-success mt-1"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>npx tsc --noEmit <span class="text-secondary">// em backend/</span></div>
-        <div class="text-success mt-1"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>npm test <span class="text-secondary">// em backend/</span></div>
-        <div class="text-success mt-1"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>npx cdk synth --quiet <span class="text-secondary">// em backend/</span></div>
+        <div class="text-success"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>npm ci <span
+            class="text-secondary">// raiz: dependências do front-end</span></div>
+        <div class="text-success mt-1"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>npm run build
+          <span class="text-secondary">// raiz: assets para BucketDeployment</span>
+        </div>
+        <div class="text-success mt-1"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>cd backend
+          &amp;&amp; npm ci</div>
+        <div class="text-success mt-1"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>npx tsc --noEmit
+          <span class="text-secondary">// em backend/</span>
+        </div>
+        <div class="text-success mt-1"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>npm test <span
+            class="text-secondary">// em backend/ (11 suítes, 113 testes Jest)</span></div>
+        <div class="text-success mt-1"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>npx cdk synth
+          --quiet <span class="text-secondary">// em backend/</span></div>
       </div>
     </section>
 
-    <!-- 5. Arquitetura Serverless & Segurança na AWS -->
+    <!-- 5. Arquitetura Serverless, IA Generativa & Segurança na AWS -->
     <section class="mb-5">
       <h2 class="fs-4 fw-bold text-warning d-flex align-items-center gap-2 mb-3">
-        <i class="bi bi-cloud-check-fill" aria-hidden="true"></i> 5. Arquitetura Serverless e Segurança na AWS
+        <i class="bi bi-cloud-check-fill" aria-hidden="true"></i> 5. Arquitetura Serverless, IA Generativa e Segurança
+        na
+        AWS
       </h2>
       <p class="text-light mb-3 como-fiz-text como-fiz-text-spaced">
-        Na nuvem, o PedalHub opera em arquitetura 100% <strong>serverless</strong> na região <code>us-east-1</code>:
-        a infraestrutura é provisionada com <strong>AWS CDK (TypeScript)</strong>, e o front-end fica em um bucket
-        <strong>S3 privado</strong> servido via <strong>CloudFront com OAC</strong>. A <strong>HTTP API (API Gateway)</strong>
-        usa cinco Lambdas de negócio: quatro handlers de API (catálogo, carrinho, criação e histórico de pedidos) e um
-        worker SQS, em <strong>Node.js 22 / ARM64 Graviton</strong>, com <strong>DynamoDB On-Demand</strong>.
+        Na nuvem, o PedalHub opera em arquitetura 100% <strong>serverless</strong> na região <code>us-east-1</code>: a
+        infraestrutura é provisionada com <strong>AWS CDK (TypeScript)</strong>, e o front-end fica em um bucket
+        <strong>S3 privado</strong> servido via <strong>CloudFront com OAC</strong>. A <strong>HTTP API (API
+          Gateway)</strong> orquestra <strong>sete Lambdas em tempo de execução</strong> — catálogo, busca híbrida,
+        assistente PedalIA, carrinho, criação e histórico de pedidos e o worker SQS — além da função de carga inicial no
+        deploy, todas em <strong>Node.js 22 / ARM64 Graviton</strong> (512 MB), integradas ao <strong>DynamoDB
+          On-Demand</strong> e ao <strong>Amazon Bedrock</strong>.
       </p>
 
       <!-- Diagrama de Arquitetura -->
       <figure class="mb-3">
-        <a href="/architecture/Diagrama%20Loja%20PedalHub%20AWS.drawio.png" target="_blank" rel="noopener noreferrer">
-          <img src="/architecture/Diagrama%20Loja%20PedalHub%20AWS.drawio.png" alt="Diagrama de Arquitetura Serverless do PedalHub na AWS" loading="lazy" class="img-fluid rounded-3 w-100" />
+        <a href="/public/architecture/Arquitetura_PedaLHub.jpeg" target="_blank" rel="noopener noreferrer">
+          <img src="/public/architecture/Arquitetura_PedaLHub.jpeg"
+            alt="Diagrama de Arquitetura Serverless do PedalHub na AWS" loading="lazy"
+            class="img-fluid rounded-3 w-100" />
         </a>
         <figcaption class="text-secondary small mt-2 d-flex align-items-center justify-content-between">
-          <span><i class="bi bi-zoom-in me-1" aria-hidden="true"></i> Clique na imagem para abrir o diagrama em tela cheia.</span>
+          <span><i class="bi bi-zoom-in me-1" aria-hidden="true"></i> Clique na imagem para abrir o diagrama em tela
+            cheia.</span>
         </figcaption>
       </figure>
 
       <div class="p-3 rounded-3 bg-secondary bg-opacity-10 border border-secondary border-opacity-25">
         <ul class="d-flex flex-column gap-2 mb-0 ps-3 text-light como-fiz-card-text">
+          <li>
+            <strong>Busca híbrida e PedalIA (Amazon Bedrock + RAG):</strong> a busca (<code>GET /api/search</code>) e
+            o assistente virtual (<code>POST /api/chat</code>) reutilizam embeddings pré-gerados em memória com
+            <code>cohere.embed-multilingual-v3</code> combinados com palavras-chave e leitura ao vivo no DynamoDB,
+            dispensando bancos vetoriais dedicados. As respostas são geradas pelo <code>google.gemma-3-27b-it</code> via
+            API <code>Converse</code> (<code>temperature: 0.1</code>, <code>maxTokens: 350</code>), após comparações
+            iniciais com modelos econômicos em PT-BR.
+          </li>
+          <li>
+            <strong>Hardening de IA, XSS e controle de abuso:</strong> o back-end aplica <em>short-circuit</em> antes de
+            chamar a LLM (para fora de domínio, ausência de estoque na faixa de preço ou tentativas diretas de
+            <em>prompt injection</em>), isola o histórico em <code>&lt;untrusted_conversation_history&gt;</code> e
+            mantém a Lambda <code>pedalhub-chat</code> em modo somente leitura na tabela de produtos. No API Gateway há
+            <strong>throttling em duas camadas</strong> (<code>20 req/s</code>, burst <code>40</code> global e
+            <code>2 req/s</code>, burst <code>5</code> em <code>/api/chat</code>), e no front-end o widget foi validado
+            contra payloads de XSS sem uso de <code>innerHTML</code>.
+          </li>
           <li>
             <strong>Autenticação e isolamento (Cognito + IAM):</strong> login com <strong>OAuth 2.0 + PKCE</strong>,
             validação JWT no API Gateway, extração do dono do recurso via <code>claims.sub</code> (proteção contra IDOR)
@@ -265,11 +323,12 @@
             idempotência usa uma condição de gravação por <code>orderId</code>.
           </li>
           <li>
-            <strong>Seed idempotente via Custom Resource:</strong> uma Lambda auxiliar sincroniza o catálogo quando
-            seu hash <strong>SHA-256</strong> muda; os upserts preservam o estoque existente. Os logs do
-            <strong>CloudWatch</strong> têm retenção de 14 dias; mensagens com falha após 3 tentativas seguem para a
-            <strong>DLQ</strong>, disparando alarme no <strong>CloudWatch</strong> e alerta por e-mail via
-            <strong>SNS</strong>. O <strong>AWS Budgets</strong> monitora os custos com orçamento mensal e notificações.
+            <strong>Seed idempotente, deploy automatizado e observabilidade:</strong> uma Lambda auxiliar sincroniza o
+            catálogo no deploy via Custom Resource quando o hash <strong>SHA-256</strong> muda (preservando o estoque),
+            seguida do envio do front-end e invalidação de cache via <code>BucketDeployment</code>. Os logs estruturados
+            no <strong>CloudWatch</strong> não gravam PII e têm retenção de 14 dias; falhas após 3 tentativas seguem
+            para a <strong>DLQ</strong> com alarme e notificação por e-mail via <strong>SNS</strong>, além de
+            acompanhamento mensal no <strong>AWS Budgets</strong>.
           </li>
         </ul>
       </div>
@@ -281,41 +340,67 @@
         <i class="bi bi-cash-coin" aria-hidden="true"></i> 6. Estimativa de Custos (FinOps)
       </h2>
       <p class="text-light mb-3 como-fiz-text como-fiz-text-spaced">
-        A infraestrutura foi dimensionada na <strong>AWS Pricing Calculator</strong> (<code>us-east-1</code>) para um
-        cenário inicial de <strong>5.000 usuários ativos/mês</strong>, <strong>50.000 requisições</strong> e
-        <strong>5.000 pedidos mensais</strong>. O modelo sob demanda com Graviton (ARM64) elimina custos de ociosidade.
+        A infraestrutura base foi redimensionada na <strong>AWS Pricing Calculator</strong> (<code>us-east-1</code>) com
+        otimização de logs no CloudWatch (retenção de 14 dias) e computação <strong>ARM64 Graviton</strong> sob
+        demanda, somada à projeção variável de uso do <strong>Amazon Bedrock</strong> sem custo fixo mensal.
       </p>
 
       <div class="row g-3 mb-3">
         <div class="col-12 col-md-4">
-          <div class="p-3 rounded-3 bg-secondary bg-opacity-10 border border-secondary border-opacity-25 text-center h-100">
-            <div class="text-secondary small text-uppercase fw-semibold">Custo Inicial</div>
-            <div class="fs-4 fw-bold text-white mt-1">US$ 0,00</div>
+          <div
+            class="p-3 rounded-3 bg-secondary bg-opacity-10 border border-secondary border-opacity-25 text-center h-100">
+            <div class="text-secondary small text-uppercase fw-semibold">Infraestrutura Base</div>
+            <div class="fs-4 fw-bold text-white mt-1">US$ 1,34<span class="fs-6 fw-normal text-secondary">/mês</span>
+            </div>
+            <div class="text-secondary small mt-1">US$ 16,08 / ano (AWS Calculator)</div>
           </div>
         </div>
         <div class="col-12 col-md-4">
-          <div class="p-3 rounded-3 bg-secondary bg-opacity-10 border border-warning border-opacity-50 text-center h-100">
-            <div class="text-warning small text-uppercase fw-semibold">Custo Mensal</div>
-            <div class="fs-4 fw-bold text-warning mt-1">US$ 1,79</div>
+          <div
+            class="p-3 rounded-3 bg-secondary bg-opacity-10 border border-warning border-opacity-50 text-center h-100">
+            <div class="text-warning small text-uppercase fw-semibold">Total Mensal Estimado</div>
+            <div class="fs-4 fw-bold text-warning mt-1">~US$ 1,46<span class="fs-6 fw-normal text-secondary">/mês</span>
+            </div>
+            <div class="text-secondary small mt-1">Infra Base + ~US$ 0,12 Bedrock</div>
           </div>
         </div>
         <div class="col-12 col-md-4">
-          <div class="p-3 rounded-3 bg-secondary bg-opacity-10 border border-secondary border-opacity-25 text-center h-100">
+          <div
+            class="p-3 rounded-3 bg-secondary bg-opacity-10 border border-secondary border-opacity-25 text-center h-100">
             <div class="text-secondary small text-uppercase fw-semibold">Projeção (12 meses)</div>
-            <div class="fs-4 fw-bold text-white mt-1">US$ 21,48</div>
+            <div class="fs-4 fw-bold text-white mt-1">~US$ 17,52</div>
+            <div class="text-secondary small mt-1">Custo inicial: US$ 0,00</div>
           </div>
         </div>
       </div>
 
+      <div class="p-3 rounded-3 bg-secondary bg-opacity-10 border border-secondary border-opacity-25 mb-3">
+        <div class="text-warning small fw-bold text-uppercase mb-2">Detalhamento sob demanda — Amazon Bedrock
+          (<code>us-east-1</code>)</div>
+        <ul class="d-flex flex-column gap-2 mb-0 ps-3 small text-light como-fiz-card-text">
+          <li>
+            <strong><code>google.gemma-3-27b-it</code> (PedalIA):</strong> <strong>US$ 0,23 / 1M tokens</strong> de
+            entrada e <strong>US$ 0,38 / 1M tokens</strong> de saída (~US$ 0,00039 por resposta gerada).
+          </li>
+          <li>
+            <strong><code>cohere.embed-multilingual-v3</code> (Busca e RAG):</strong> <strong>US$ 0,10 / 1M
+              tokens</strong> de entrada (sem custo de tokens de saída).
+          </li>
+          <li>
+            <strong>Cenário projetado (~US$ 0,12/mês):</strong> considera 300 conversas válidas no PedalIA (~1.200
+            tokens
+            de entrada e ~300 de saída) + 1.000 consultas vetorizadas por mês, mantido baixo graças ao
+            <em>short-circuit</em>, teto de <code>350</code> tokens, cache de embeddings em memória e
+            <em>throttling</em> na rota <code>/api/chat</code>.
+          </li>
+        </ul>
+      </div>
+
       <div class="d-flex flex-wrap gap-2">
-        <a href="/finops/Calculadora%20de%20pre%C3%A7os%20do%20PedalHub.pdf" target="_blank" rel="noopener noreferrer"
-          class="btn btn-warning btn-sm rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2">
-          <i class="bi bi-file-earmark-pdf-fill" aria-hidden="true"></i> Abrir Relatório de Custos (PDF)
-        </a>
-        <a href="https://calculator.aws/#/estimate?id=d6000857633cb13779cb84028ed3f0adff371559" target="_blank"
+        <a href="https://calculator.aws/#/estimate?id=42e518b03d5fb646dea9997711f2aef2efc683e9" target="_blank"
           rel="noopener noreferrer"
-          class="btn btn-outline-light btn-sm rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2">
-          <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Ver na AWS Pricing Calculator
+          class="btn btn-warning btn-sm rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2">
+          <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Ver Estimativa na AWS Pricing Calculator
         </a>
       </div>
     </section>
